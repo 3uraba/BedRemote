@@ -132,7 +132,7 @@ try {
   give({ cx: 0.9, cy: 0.5 }); show('the zoomed view follows the pointer', await until(() => lens()[0] > 0.5), lens().join()); await touch('touchEnd');
   await sleep(200); await shot('live-zoom');
   // Slide everything below the picture down, in portrait.
-  await tap('#watch'); await tap('#watch'); await until(() => frames); await sleep(100); give({ cx: 0.8, cy: 0.5, x: 0, y: 0, w: 1, W: 1280, H: 800 }, still); await sleep(200);
+  await tap('#watch'); await tap('#watch'); await until(() => frames); await sleep(100); give({ cx: 0.95, cy: 0.5, x: 0, y: 0, w: 1, W: 1280, H: 800 }, still); await sleep(200);
   const box = sel => js(`(()=>{const r=document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect();return {t:r.top,b:r.bottom,w:r.width,h:r.height}})()`);
   const slide = async by => { const [bx, by0] = await middle('#slide'); await touch('touchStart', [bx, by0]); for (let i = 1; i <= 10; i++) { await touch('touchMove', [bx, by0 + by * i / 10]); await sleep(16); } await touch('touchEnd'); await sleep(250); };
   await js('look(0,0,1)'); await sleep(200); const still0 = sent.length, low = await box('#pic'); await shot('slide-0');
@@ -140,9 +140,11 @@ try {
   await slide(600); const tallest = await box('#pic'), fits = async bottom => { const p = await box('#surface'), t = await box('#type'), k = await box('#keys'), v = await box('#pic'); return p.h >= 119 && p.b <= bottom && t.t >= v.b && k.b <= p.t; };
   show('it stops with the keys and trackpad still in view', tallest.h > low.h * 1.8 && await fits(844 - 56), `${low.h} to ${tallest.h}`); await shot('slide-1');
   const seenPart = await js(`JSON.stringify([lens.w*pic.dataset.ar/lens.h, pic.clientWidth/pic.clientHeight, lens.h, lens.x, lens.x+lens.w])`), [shape, frame, vh, l, r] = JSON.parse(seenPart);
-  show('the picture is not stretched, and shows the full height around the pointer', Math.abs(shape - frame) < 0.01 && vh > 0.99 && l < 0.8 && r > 0.8, seenPart);
+  show('the picture is not stretched, and grows evenly from the middle', Math.abs(shape - frame) < 0.01 && vh > 0.99 && Math.abs(l + r - 1) < 0.01, seenPart);
+  { const [px, py] = await middle('#surface'); await touch('touchStart', [px, py]); for (let i = 1; i < 5; i++) { await touch('touchMove', [px + i * 6, py]); await sleep(16); } give({ cx: 0.95, cy: 0.5 }); }
+  show('moving the mouse brings the pointer into view', await until(() => js(`lens.x+lens.w>0.95`))); await touch('touchEnd'); sent.length = still0; await sleep(300); const aimed = await js('lens.x');
   await size(390, 480); await js(`document.querySelector('#type').focus()`); await sleep(300); show('with the phone keyboard open everything still fits', await fits(480) && (await box('#pic')).h > 100, (await box('#pic')).h); await shot('slide-typing');
-  await js(`document.activeElement.blur()`); await size(390, 844); await sleep(300); show('and it grows back', Math.abs((await box('#pic')).h - tallest.h) < 2);
+  await js(`document.activeElement.blur()`); await size(390, 844); await sleep(300); show('and it grows back', Math.abs((await box('#pic')).h - tallest.h) < 2 && Math.abs(await js('lens.x') - aimed) < 0.01);
   await touch('touchStart', await spot(0.5, 0.5)); await touch('touchEnd'); await until(big); await sleep(200); show('tapping still fills the phone with the whole screen', await js(`lens.w>0.99&&lens.h>0.99`)); await js('history.back()'); await sleep(400);
   await tap('#slide'); await sleep(200); show('tapping the bar puts it back', Math.abs((await box('#pic')).h - low.h) < 2 && await js(`lens.w===1`));
   await tap('#moreKeys'); await sleep(200); const presses0 = sent.length; await touch('touchStart', await spot(0.5, 0.5)); await touch('touchEnd'); await until(big); await sleep(300);
@@ -167,6 +169,6 @@ try {
 } finally {
   clearInterval(beat); spawn('taskkill', ['/pid', String(browser.pid), '/t', '/f']);
   server.close(); await sleep(800);
-  fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+  fs.rmSync(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 300 });
   process.exit();
 }

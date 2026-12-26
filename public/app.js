@@ -237,7 +237,7 @@ slider('volume', (v, due) => due && ask('volume', { to: v }).catch(() => {}), v 
 const pic = $('pic'), ink = pic.getContext('2d');
 let mayWatch = false, safe = false, watching = localStorage.watch === '1', streaming = false, lens = { x: 0, y: 0, w: 1, h: 1 };
 // Slid down, the picture's frame is taller than the PC's screen by `tallness`, so it shows the full height and part of the width.
-let tall = Number(localStorage.tall) || 0, tallness = 1;
+let tall = Number(localStorage.tall) || 0, tallness = 1, aim = 0.5; // aim: the middle of what a taller picture shows. It moves only with the mouse or a finger on the picture.
 let whole = null, part = null, pointer = null, lastPad = 0, frameNo = 0, shown = 0, asked = 0, askTimer;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 function look(x, y, w) {
@@ -272,7 +272,7 @@ async function onFrame(data) {
   if (lens.w < 1 && Date.now() - lastPad < 1000) {
     const to = (p, from, size) => { const m = size * 0.15; return clamp(p < from + m ? p - m : p > from + size - m ? p - size + m : from, 0, 1 - size); };
     const x = to(pointer.x, lens.x, lens.w), y = to(pointer.y, lens.y, lens.h);
-    if (x !== lens.x || y !== lens.y) look(x, y, lens.w);
+    if (x !== lens.x || y !== lens.y) { look(x, y, lens.w); aim = lens.x + lens.w / 2; }
   }
   if (data.byteLength <= 4 + n) return paint();
   const no = ++frameNo;
@@ -296,7 +296,7 @@ function fit() {
   const cw = pic.clientWidth, k = isBig() || !tall ? 1 : Math.max(1, ar * pic.clientHeight / cw);
   const w = Math.min(1600, Math.round(cw * devicePixelRatio)), h = Math.round(w / ar * k);
   if (!w || !h || (pic.width === w && pic.height === h)) return;
-  const all = lens.w > 1 / tallness - 0.001, mid = all && pointer ? pointer.x : lens.x + lens.w / 2, midY = lens.y + lens.h / 2;
+  const all = lens.w > 1 / tallness - 0.001, mid = all ? aim : lens.x + lens.w / 2, midY = lens.y + lens.h / 2;
   tallness = k; pic.width = w; pic.height = h;
   const to = all ? 1 / k : Math.min(lens.w, 1 / k); look(mid - to / 2, midY - to * k / 2, to);
 }
@@ -326,7 +326,8 @@ new ResizeObserver(() => { if (streaming) fit(); }).observe($('view'));
 const least = () => Math.min($('view').clientWidth / (Number(pic.dataset.ar) || 1.6), innerHeight * 0.38);
 const roomiest = () => $('view').offsetHeight + $('surface').offsetHeight - 120;
 function setTall(h, done) {
-  const top = roomiest(); tall = h < least() + (done ? 24 : 1) || top <= least() ? 0 : Math.round(Math.min(h, top));
+  const top = roomiest(); if (!tall) aim = 0.5;
+  tall = h < least() + (done ? 24 : 1) || top <= least() ? 0 : Math.round(Math.min(h, top));
   if (done) localStorage.tall = tall || ''; fit();
 }
 bar.onpointerdown = e => { e.preventDefault(); bar.setPointerCapture(e.pointerId); bar.classList.add('down'); slid = { y: e.clientY, h: $('view').offsetHeight, far: 0 }; };
@@ -364,7 +365,7 @@ pic.onpointermove = e => {
   spots.set(e.pointerId, now); far += Math.hypot(now[0] - old[0], now[1] - old[1]);
   if (far < 0.03 && crowd < 2) return;
   const [bx, by, bd] = centre(), w = clamp(lens.w * (ad && bd ? ad / bd : 1), 0.15 / tallness, 1 / tallness);
-  look(lens.x + ax * lens.w - bx * w, lens.y + ay * lens.h - by * w * tallness, w);
+  look(lens.x + ax * lens.w - bx * w, lens.y + ay * lens.h - by * w * tallness, w); aim = lens.x + lens.w / 2;
 };
 pic.onpointerup = pic.onpointercancel = e => {
   if (!spots.delete(e.pointerId) || spots.size) return;
