@@ -1,15 +1,15 @@
 # BedRemote
 
-**The YouTube remote for when you're already in bed, with a real mouse and keyboard for everything the buttons can't do.**
+**Run your PC from bed: a proper YouTube remote, plus a real mouse and keyboard for every other app.**
 
-Pick a video on your phone and it plays on your Windows PC, in the browser you're already signed in to. If the PC shows a cookie notice, a pop-up or another website, slide your thumb and click it away. You don't have to get up.
+Pick a video on your phone and it plays on your Windows PC, in the browser you're already signed in to. For anything else, switch to the Mouse tab: click away a pop-up, open another app, or type a message to an AI assistant. You don't have to get up.
 
 - **No phone app and no account.** The remote is a web page, for iPhone or Android.
 - **No server in the middle.** Your phone talks straight to your PC over your own Wi-Fi, or over Tailscale.
 - **Your YouTube.** Search, home, Up next and watch history, all on the phone.
 - **Everything in the player.** Play, seek, volume, speed, captions, and fullscreen that stays on when you change video.
 - **Sleep timer.** 15 to 90 minutes, or the end of this video. The sound fades out over the last minute, then the video pauses. It can also turn the screen off or put the PC to sleep. The PC runs the timer, so your phone can lock.
-- **A real trackpad and keyboard.** They move the PC's own mouse and type into any window, with autocorrect, swiping and emoji.
+- **The rest of the PC too.** The trackpad moves the PC's own mouse and the keyboard types into whatever app is in front, not just the browser. Autocorrect, swiping and emoji all work.
 
 ## How it compares
 
@@ -20,7 +20,7 @@ Checked on 26 December 2026 from each project's own page, and from the source co
 | Works without a phone app | Yes | Yes | Yes, with fewer features | No |
 | Browse YouTube on the phone | Yes | Yes | Yes | Not listed |
 | Watch history | Yes | No | No | Not listed |
-| Real mouse and keyboard | Yes | No | No, its touchpad is for YouTube gestures | Yes |
+| Real mouse and keyboard, in any app | Yes | No | No, its touchpad is for YouTube gestures | Yes |
 | Sleep timer | Pause, screen off or PC sleep | Pause | Pause, screen off or PC sleep | Not listed |
 | Phone to PC | Direct | Through its relay, or run your own | Direct | Direct |
 | Install | Script and unpacked extension | One click | Script and unpacked extension | Installer and app |
@@ -40,6 +40,7 @@ To see the code again, open `http://localhost:8787/pair` on the PC.
 ## Good to know
 
 - The PC has to be awake, and the remote can't wake it. If you choose "PC sleeps", you'll have to get up to start it again. "Screen off" comes back when you move the mouse from the phone.
+- Windows doesn't let BedRemote control apps running as administrator, permission prompts or the lock screen.
 - After updating, run `setup.cmd` again and press the reload arrow on BedRemote in `brave://extensions`.
 - If the phone can't find the PC any more, the router may have given the PC a new address. Scan the code again, or reserve the address in the router.
 - With [Tailscale](https://tailscale.com) running, the pairing page also shows a Tailscale code.

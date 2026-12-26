@@ -25,6 +25,7 @@ Used in a dark room, one-handed. Reference: YouTube Music's now-playing screen a
 
 ## Position (2026-12-26)
 Rivals split in two: YouTube remotes that are stuck when YouTube's buttons aren't enough (CouchTube, YT Remote, RemoteTube), and mouse apps that know nothing about YouTube (Unified Remote, Remote Mouse). BedRemote does both, from a web page, with no server in between: **you never have to get up.** New work is judged by that line.
+- The mouse and keyboard work in every app, not just the browser. The owner uses them from a phone to run other desktop apps, so this is half the pitch, not a fallback.
 - Closed: sleep timer, Up next, speed, double-click setup, a message when the cookie notice blocks playback.
 - Still behind: one-click install (CouchTube is in the Chrome Web Store), queue and lock-screen controls (YT Remote), Skip ad, Mac and Linux.
 - The sleep timer runs in server.js, so a locked phone doesn't matter. A timer more than a minute overdue is dropped: the PC was asleep, and it must not stop the next day's video.
