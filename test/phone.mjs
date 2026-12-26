@@ -62,7 +62,8 @@ try {
   await touch('touchStart', [x, y]); await touch('touchEnd'); show('trackpad tap clicks', await until(() => sent.some(m => m.op === 'click' && !m.right)));
   await touch('touchStart', [x, y], [x + 60, y]); for (let i = 1; i < 8; i++) { await touch('touchMove', [x, y + i * 8], [x + 60, y + i * 8]); await sleep(16); } await touch('touchEnd');
   show('two fingers scroll', await until(() => sent.some(m => m.op === 'scroll' && m.d > 0)));
-  await tap('[data-tab=home]'); await until(() => js(`document.querySelectorAll('.item').length===5`));
+  await js(`window.log=[];['touchstart','touchend','touchcancel','pointerdown','pointerup','click'].forEach(t=>addEventListener(t,e=>log.push(t+':'+(e.target.id||e.target.dataset?.tab)),true))`);
+  await tap('[data-tab=home]'); show('home tab works after the trackpad', await until(() => js(`document.querySelectorAll('.item').length===5 && !document.querySelector('#list').hidden`), 3000), await js('log.join()'));
   const small = await js(`[...document.querySelectorAll('button')].filter(b=>b.offsetParent&&(b.offsetWidth<48||b.offsetHeight<48)).map(b=>b.id||b.textContent).join()`);
   show('every button is at least 48 px', small === '', small);
   await size(360, 600); await sleep(300); await shot('small');
