@@ -19,7 +19,8 @@ phone page <-WebSocket-> server.js <-WebSocket-> Brave extension -> YouTube tab
 ## Look
 Used in a dark room, one-handed. Reference: YouTube Music's now-playing screen and mini player (9to5google.com, 2026-04-23 and 2026-12-11), Google TV's trackpad.
 - Browsing: full-width 16:9 cards. A 64 px player bar and the navigation sit at the bottom, under the thumb.
-- Player: opens over everything, tinted by the video's blurred picture. One 80 px round play button is the first thing you see.
+- Player: opens over everything on the plain dark background. One 80 px round play button is the first thing you see.
+- Minimal (2026-12-26): icons without labels or boxes, one line under each title, no player bar on the Mouse screen, less-used keys behind the dots button, and the trackpad hint goes after 20 uses. Every icon button has a spoken name.
 - Near-black background, cream controls, amber only for what is switched on. Targets 48 px or more, 8 px spacing, three text sizes (13/15/20).
 - Typing: the phone's own keyboard, sent to the PC as it changes, so autocorrect and swiping work.
 

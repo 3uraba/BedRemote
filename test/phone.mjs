@@ -61,7 +61,7 @@ try {
   show('every sleep button is at least 48 px', !(await small()), await small());
   await tap('[data-min="30"]'); show('sleep timer counts down', await until(() => js(`/^(30:00|29:5\\d)$/.test(document.querySelector('#sleepLeft').textContent) && !document.querySelector('#bed').open`)));
   await sleep(300); await shot('player-on');
-  await tap('#sleep'); await sleep(200); await tap('#bedOff'); show('sleep timer turns off', await until(() => js(`document.querySelector('#sleepLeft').textContent==='Sleep'`)));
+  await tap('#sleep'); await sleep(200); await tap('#bedOff'); show('sleep timer turns off', await until(() => js(`document.querySelector('#sleepLeft').textContent===''`)));
   await tap('#volume'); show('volume', await did('volume', a => a.to > 40 && a.to < 60));
   await tap('#seek'); show('seek', await did('seek', a => a.to > 280 && a.to < 350));
   await js('history.back()'); show('the back gesture closes the player', await until(async () => !(await open()))); await sleep(400);
@@ -84,9 +84,11 @@ try {
   show('keys keep the keyboard open', await js(`document.activeElement.id==='type'`));
   await size(390, 480); await sleep(200); await shot('typing'); await size(390, 844);
   await tap('[data-key=Enter]'); show('enter', await until(async () => sent.some(m => m.op === 'key' && m.vk === 13) && await js(`document.querySelector('#type').value===''`)));
-  await js('document.activeElement.blur()'); await sleep(200);
+  await js('document.activeElement.blur()'); await sleep(200); await shot('mouse');
+  show('the mouse screen starts simple', await js(`document.querySelector('#extraKeys').hidden && document.querySelector('#mini').hidden`));
+  await tap('#moreKeys'); show('more keys open', await until(() => js(`!document.querySelector('#extraKeys').hidden`))); await sleep(200);
   show('every mouse screen button is at least 48 px', !(await small()), await small());
-  await shot('mouse');
+  await shot('mouse-more');
   const [x, y] = await middle('#surface');
   await touch('touchStart', [x, y]); for (let i = 1; i < 8; i++) { await touch('touchMove', [x + i * 8, y]); await sleep(16); } await touch('touchEnd');
   show('trackpad moves right', await until(() => sent.filter(m => m.op === 'move').reduce((a, m) => a + m.x, 0) > 50) && !sent.some(m => m.op === 'click'));
@@ -107,6 +109,7 @@ try {
   await sleep(300);
   await tap('[data-tab=home]'); show('home works after the trackpad', await until(() => js(`document.querySelectorAll('.card').length===5 && !document.querySelector('#scroll').hidden`)));
   await size(360, 600); await tap('#open'); await until(open); await sleep(400); await shot('small');
+  show('icon buttons all have names', await js(`[...document.querySelectorAll('button')].every(b=>b.textContent.trim()||b.getAttribute('aria-label'))`));
   show('player fits a small phone', await js(`(()=>{const p=document.querySelector('#player');return document.querySelector('#close').getBoundingClientRect().top>=0&&document.querySelector('.extras').getBoundingClientRect().bottom<=600&&document.documentElement.scrollWidth<=360&&document.querySelector('#art').offsetHeight>=100})()`));
   show('every player button is at least 48 px', !(await small()), await small());
   await size(390, 844); ext.close(); clearInterval(beat);

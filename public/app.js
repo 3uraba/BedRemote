@@ -54,12 +54,12 @@ const picture = (el, id, big) => {
 };
 function draw() {
   const s = status?.videoId ? status : null;
-  $('mini').hidden = !s;
+  $('mini').hidden = !s || tab === 'mouse';
   document.querySelectorAll('.card').forEach(i => i.classList.toggle('on', i.dataset.id === s?.videoId));
   if (!s) return closePlayer();
   $('title').textContent = $('miniTitle').textContent = s.title;
   $('channel').textContent = $('miniChannel').textContent = s.channel;
-  picture($('art'), s.videoId, true); picture($('glow'), s.videoId); picture($('miniArt'), s.videoId);
+  picture($('art'), s.videoId, true); picture($('miniArt'), s.videoId);
   for (const id of ['play', 'miniPlay']) icon($(id), s.paused ? 'play' : 'pause');
   icon($('mute'), s.muted ? 'muted' : 'vol');
   if (tab === 'upnext' && upFor && upFor !== s.videoId) { upFor = s.videoId; load(); }
@@ -101,7 +101,7 @@ function card(v) {
   const thumb = el('span', { className: 'thumb' });
   const img = el('img', { loading: 'lazy', alt: '' }); picture(img, v.videoId, true); thumb.append(img);
   if (v.length) thumb.append(el('span', { textContent: v.length }));
-  const b = el('button', { className: 'card' }, thumb, el('b', { textContent: v.title }), el('small', { textContent: [v.channel, v.info].filter(Boolean).join(' · ') }));
+  const b = el('button', { className: 'card' }, thumb, el('b', { textContent: v.title }), el('small', { textContent: v.channel || v.info }));
   b.dataset.id = v.videoId;
   b.onclick = async () => {
     if (b.classList.contains('busy')) return;
@@ -137,6 +137,7 @@ function go(name) {
   tab = name;
   document.querySelectorAll('nav button').forEach(b => b.dataset.tab === name ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   const mouse = name === 'mouse';
+  $('mini').hidden = mouse || !status?.videoId;
   $('mouse').hidden = !mouse; $('scroll').hidden = $('top').hidden = mouse;
   if (name !== 'search') { $('q').value = ''; $('clear').hidden = true; }
   if (mouse) { view++; $('list').replaceChildren(); note(''); } else load();
@@ -180,6 +181,10 @@ document.querySelectorAll('[data-key]').forEach(b => {
   b.onpointerup = b.onpointercancel = b.onpointerleave = stop;
   b.onclick = () => { if (repeated) { repeated = false; return; } navigator.vibrate?.(8); tapKey(key); };
 });
+$('moreKeys').onpointerdown = e => e.preventDefault();
+const showMore = on => { $('extraKeys').hidden = !on; $('moreKeys').setAttribute('aria-expanded', on); };
+$('moreKeys').onclick = () => { showMore($('extraKeys').hidden); localStorage.keys = $('extraKeys').hidden ? '' : '1'; };
+showMore(!!localStorage.keys);
 $('right').onpointerdown = e => e.preventDefault();
 $('right').onclick = () => { navigator.vibrate?.(8); raw({ op: 'click', right: true }) || toast('Not connected to the PC'); };
 $('mouse').oncontextmenu = e => e.target !== $('type') && e.preventDefault(); // no phone menu while holding
@@ -194,7 +199,7 @@ const THEN = { pause: 'The sound fades out over the last minute, then the video 
 let then = localStorage.then in THEN ? localStorage.then : 'pause';
 function drawBed() {
   $('sleep').classList.toggle('on', !!bed); $('bedOff').hidden = !bed;
-  $('sleepLeft').textContent = !bed ? 'Sleep' : bed.end ? 'At end' : clock(Math.max(0, bed.at - Date.now()) / 1000);
+  $('sleepLeft').textContent = !bed ? '' : bed.end ? 'At end' : clock(Math.max(0, bed.at - Date.now()) / 1000);
   document.querySelectorAll('[data-then]').forEach(b => b.setAttribute('aria-pressed', b.dataset.then === then));
   $('bedNote').textContent = THEN[then];
 }
@@ -222,6 +227,9 @@ slider('volume', (v, due) => due && ask('volume', { to: v }).catch(() => {}), v 
 
 // Trackpad
 const fingers = new Map(), pad = $('surface');
+// The hint goes once the trackpad has been used a few times.
+let uses = Number(localStorage.pad) || 0;
+document.body.classList.toggle('knows', uses > 20);
 let dx = 0, dy = 0, sy = 0, travelled = 0, started = 0, most = 0, queued = false, holdTimer, dragging = false;
 function flush() {
   queued = false;
@@ -254,6 +262,7 @@ pad.onpointermove = e => {
 };
 const lift = e => {
   if (!fingers.delete(e.pointerId) || fingers.size) return;
+  if (uses <= 20) { localStorage.pad = ++uses; document.body.classList.toggle('knows', uses > 20); }
   clearTimeout(holdTimer); pad.classList.remove('down');
   if (dragging) { flush(); raw({ op: 'up' }); dragging = false; pad.classList.remove('drag'); return; }
   if (e.type === 'pointerup' && travelled < 10 && Date.now() - started < 350) { navigator.vibrate?.(8); raw({ op: 'click', right: most > 1 }); }
