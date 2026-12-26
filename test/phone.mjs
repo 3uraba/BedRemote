@@ -117,15 +117,17 @@ try {
   give({ cx: 0.5, cy: 0.5, x: 0, y: 0, w: 1, W: 1280, H: 800 }, still);
   show('a picture appears and the next is asked for', await until(async () => asks() > seen && await js(`document.querySelector('#viewNote').hidden`)));
   await sleep(200); await shot('live');
-  const box = await js(`(()=>{const r=document.querySelector('#pic').getBoundingClientRect();return [r.x,r.y,r.width,r.height]})()`), at = (fx, fy) => [box[0] + box[2] * fx, box[1] + box[3] * fy];
-  await touch('touchStart', at(0.25, 0.75)); await touch('touchEnd');
-  const hit = () => sent.filter(m => m.op === 'tap').at(-1);
-  show('tapping the picture clicks that spot', await until(() => hit() && Math.abs(hit().x - 0.25) < 0.01 && Math.abs(hit().y - 0.75) < 0.01), JSON.stringify(hit()));
-  const taps = sent.filter(m => m.op === 'tap').length;
-  await touch('touchStart', at(0.4, 0.5), at(0.6, 0.5)); for (let i = 1; i <= 10; i++) { await touch('touchMove', at(0.4 - i * 0.02, 0.5), at(0.6 + i * 0.02, 0.5)); await sleep(16); } await touch('touchEnd');
-  const lens = () => (screenLog.filter(l => l[0] === 'V').at(-1) || '').split(' ').slice(1).map(Number);
-  show('pinching zooms into the middle', await until(() => Math.abs(lens()[2] - 1 / 3) < 0.05 && Math.abs(lens()[0] - 1 / 3) < 0.05) && sent.filter(m => m.op === 'tap').length === taps, lens().join());
-  await touch('touchStart', at(0.5, 0.5)); await touch('touchEnd'); show('a zoomed tap still lands right', await until(() => Math.abs(hit().x - 0.5) < 0.02 && Math.abs(hit().y - 0.5) < 0.02), JSON.stringify(hit()));
+  const spot = async (fx, fy) => { const [x, y, w, h, turned] = await js(`(()=>{const r=document.querySelector('#pic').getBoundingClientRect();return [r.x,r.y,r.width,r.height,document.querySelector('#view').classList.contains('turned')]})()`); return turned ? [x + w * (1 - fy), y + h * fx] : [x + w * fx, y + h * fy]; };
+  const lens = () => (screenLog.filter(l => l[0] === 'V').at(-1) || '').split(' ').slice(1).map(Number), big = () => js(`document.querySelector('#view').classList.contains('big')`);
+  const quiet = sent.length, area = () => js(`(()=>{const r=document.querySelector('#pic').getBoundingClientRect();return Math.round(r.width*r.height)})()`), before1 = await area();
+  await touch('touchStart', await spot(0.25, 0.75)); await touch('touchEnd');
+  show('tapping the picture makes it larger', await until(big) && await area() > before1 * 2, `${before1} to ${await area()} px`); await sleep(300); await shot('live-big');
+  show('the larger picture fits the phone', await js(`(()=>{const r=document.querySelector('#pic').getBoundingClientRect();return r.left>=-1&&r.top>=-1&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1})()`));
+  const pinch = async () => { for (const d of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) { await touch(d ? 'touchMove' : 'touchStart', await spot(0.2 - d * 0.01, 0.75), await spot(0.3 + d * 0.01, 0.75)); await sleep(16); } await touch('touchEnd'); };
+  await pinch(); show('pinching the larger one zooms where the fingers are', await until(() => Math.abs(lens()[2] - 1 / 3) < 0.05 && Math.abs(lens()[0] + lens()[2] * 0.25 - 0.25) < 0.04 && Math.abs(lens()[1] + lens()[2] * 0.75 - 0.75) < 0.04), lens().join());
+  await sleep(300); await touch('touchStart', await spot(0.5, 0.5)); await touch('touchEnd'); show('tapping again makes it small', await until(async () => !(await big()))); await sleep(400);
+  await touch('touchStart', await spot(0.5, 0.5)); await touch('touchEnd'); await until(big); await js('history.back()'); show('the back gesture does too', await until(async () => !(await big())) && await js(`!document.querySelector('#mouse').hidden`)); await sleep(400);
+  show('the picture never touches the PC mouse', sent.length === quiet, JSON.stringify(sent.slice(quiet)));
   await touch('touchStart', await middle('#surface')); for (let i = 1; i < 5; i++) { const [mx, my] = await middle('#surface'); await touch('touchMove', [mx + i * 6, my]); await sleep(16); }
   give({ cx: 0.9, cy: 0.5 }); show('the zoomed view follows the pointer', await until(() => lens()[0] > 0.5), lens().join()); await touch('touchEnd');
   await sleep(200); await shot('live-zoom');

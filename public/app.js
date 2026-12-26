@@ -245,8 +245,8 @@ function paint() {
   ink.clearRect(0, 0, W, H);
   for (const f of [whole, part]) if (f) ink.drawImage(f.img, (f.x - v.x) / v.w * W, (f.y - v.y) / v.w * H, f.w / v.w * W, f.w / v.w * H);
   if (!pointer) return;
-  // The pointer is drawn here, so it moves without waiting for a new picture and stays big enough to see.
-  const u = W / 24 / 16;
+  // The pointer is drawn here, so it moves without waiting for a new picture. Its real size, but never under 9 px tall.
+  const css = pic.clientWidth || 1, u = Math.max(9, 19 * css / (v.w * (pointer.W || 1680))) / 18.5 * W / css;
   ink.setTransform(u, 0, 0, u, (pointer.x - v.x) / v.w * W, (pointer.y - v.y) / v.w * H);
   ink.beginPath(); for (const [x, y] of [[0, 0], [0, 16], [4, 12.5], [6.6, 18.5], [9.2, 17.4], [6.7, 11.6], [12, 11.4]]) ink.lineTo(x, y); ink.closePath();
   ink.fillStyle = '#fff'; ink.strokeStyle = '#000'; ink.lineWidth = 1.6; ink.lineJoin = 'round'; ink.stroke(); ink.fill(); ink.setTransform(1, 0, 0, 1, 0, 0);
@@ -255,7 +255,7 @@ async function onFrame(data) {
   if (!streaming) return;
   const n = new DataView(data).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, n)));
   if (h.blocked) { whole = part = pointer = null; paint(); $('viewNote').textContent = 'Windows is hiding the screen. It’s locked, or asking for permission.'; $('viewNote').hidden = false; return; }
-  pointer = { x: h.cx, y: h.cy };
+  pointer = { x: h.cx, y: h.cy, W: h.W || pointer?.W };
   // Zoomed in, keep the pointer in sight while the trackpad is moving it.
   if (lens.w < 1 && Date.now() - lastPad < 1000) {
     const m = lens.w * 0.15, to = (p, from) => p < from + m ? p - m : p > from + lens.w - m ? p - lens.w + m : from;
@@ -268,7 +268,7 @@ async function onFrame(data) {
     const img = await createImageBitmap(new Blob([new Uint8Array(data, 4 + n)], { type: 'image/jpeg' }));
     if (streaming && no > shown) {
       shown = no; $('viewNote').hidden = true;
-      const ar = h.W / h.H; if (pic.dataset.ar !== String(ar)) { pic.dataset.ar = ar; pic.style.setProperty('--ar', ar); fit(); }
+      const ar = h.W / h.H; if (pic.dataset.ar !== String(ar)) { pic.dataset.ar = ar; pic.style.setProperty('--ar', ar); if (isBig()) layBig(); fit(); }
       const f = { img, x: h.x, y: h.y, w: h.w };
       if (h.w > 0.999) { whole?.img.close(); part?.img.close(); whole = f; part = null; } else { part?.img.close(); part = f; }
       paint();
@@ -277,7 +277,7 @@ async function onFrame(data) {
   if (streaming) raw({ op: 'screen', next: true });
 }
 function fit() {
-  const w = Math.min(1400, Math.round(pic.clientWidth * devicePixelRatio)), h = Math.round(w / (Number(pic.dataset.ar) || 1.6));
+  const w = Math.min(1600, Math.round(pic.clientWidth * devicePixelRatio)), h = Math.round(w / (Number(pic.dataset.ar) || 1.6));
   if (!w || (pic.width === w && pic.height === h)) return;
   pic.width = w; pic.height = h; look(lens.x, lens.y, lens.w);
 }
@@ -286,6 +286,7 @@ function drawWatch() {
   const want = watching && mayWatch && tab === 'mouse' && document.visibilityState === 'visible' && ws?.readyState === 1;
   $('watch').setAttribute('aria-pressed', watching && mayWatch); $('view').hidden = !(watching && mayWatch);
   document.body.classList.toggle('watching', watching && mayWatch);
+  if (!(watching && mayWatch)) setBig(false);
   if (want === streaming) return;
   streaming = want;
   if (want) { shown = frameNo; $('viewNote').textContent = 'Connecting to the screen…'; $('viewNote').hidden = false; pic.width = 0; fit(); clearTimeout(askTimer); raw({ op: 'screen', ...lens, px: pic.width }); }
@@ -296,11 +297,26 @@ $('watch').onclick = () => {
   if (!mayWatch) return toast('The live screen only works over Tailscale. On the PC, open localhost:8787/pair and scan the Tailscale code.');
   watching = !watching; localStorage.watch = watching ? '1' : ''; drawWatch();
 };
-document.addEventListener('visibilitychange', drawWatch); addEventListener('resize', () => streaming && fit());
+document.addEventListener('visibilitychange', drawWatch); addEventListener('resize', () => { if (isBig()) layBig(); if (streaming) fit(); });
 
-// On the picture: tap to click there, pinch to zoom, slide to look around.
-const spots = new Map(); let far = 0, crowd = 0, since = 0, lastTap = null;
-const place = (x, y) => { const r = pic.getBoundingClientRect(); return [(x - r.left) / r.width, (y - r.top) / r.height]; };
+// Larger: the picture fills the phone, turned sideways when the phone is upright. The back gesture closes it too.
+const isBig = () => $('view').classList.contains('big');
+function layBig() {
+  const w = innerWidth, h = innerHeight, turned = h > w, ar = Number(pic.dataset.ar) || 1.6;
+  $('view').classList.toggle('turned', turned);
+  pic.style.setProperty('--long', Math.floor(turned ? Math.min(h, w * ar) : Math.min(w, h * ar)) + 'px');
+}
+function setBig(on, viaBack) {
+  if (on === isBig()) return;
+  $('view').classList.toggle('big', on); $('view').classList.remove('turned');
+  if (on) { $('type').blur(); layBig(); history.pushState({ big: 1 }, ''); } else if (!viaBack) history.back();
+  fit(); paint();
+}
+addEventListener('popstate', () => setBig(false, true));
+
+// On the picture: tap to make it larger or smaller, pinch to zoom, slide to look around. It never moves the PC's mouse.
+const spots = new Map(); let far = 0, crowd = 0, since = 0;
+const place = (x, y) => { const r = pic.getBoundingClientRect(); if ($('view').classList.contains('turned')) return [(y - r.top) / r.height, (r.right - x) / r.width]; return [(x - r.left) / r.width, (y - r.top) / r.height]; };
 const centre = () => { const a = [...spots.values()], m = i => a.reduce((s, p) => s + p[i], 0) / a.length; return [m(0), m(1), a.length > 1 ? Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]) : 0]; };
 pic.onpointerdown = e => { e.preventDefault(); pic.setPointerCapture(e.pointerId); if (!spots.size) { far = crowd = 0; since = Date.now(); } spots.set(e.pointerId, place(e.clientX, e.clientY)); crowd = Math.max(crowd, spots.size); };
 pic.onpointermove = e => {
@@ -312,12 +328,8 @@ pic.onpointermove = e => {
   look(lens.x + ax * lens.w - bx * w, lens.y + ay * lens.w - by * w, w);
 };
 pic.onpointerup = pic.onpointercancel = e => {
-  const p = spots.get(e.pointerId); if (!spots.delete(e.pointerId) || spots.size) return;
-  if (e.type !== 'pointerup' || far >= 0.03 || crowd > 1 || Date.now() - since > 500 || !whole && !part) return;
-  let t = { x: lens.x + p[0] * lens.w, y: lens.y + p[1] * lens.w, at: Date.now() };
-  // Two quick taps land on exactly the same spot, so Windows sees a double-click.
-  if (lastTap && t.at - lastTap.at < 450 && Math.hypot(t.x - lastTap.x, t.y - lastTap.y) < lens.w * 0.08) t = { ...lastTap, at: t.at };
-  lastTap = t; navigator.vibrate?.(8); fresh(); raw({ op: 'tap', x: t.x, y: t.y });
+  if (!spots.delete(e.pointerId) || spots.size) return;
+  if (e.type === 'pointerup' && far < 0.03 && crowd < 2 && Date.now() - since < 500) { navigator.vibrate?.(8); setBig(!isBig()); }
 };
 
 // Trackpad

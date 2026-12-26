@@ -250,7 +250,6 @@ export function createServer({ token, native = startNative(), screen = startScre
       const m = parse(d);
       if (m.op === 'down' || m.op === 'up') return hold(m.op === 'down');
       if (m.op === 'screen') return watch(m);
-      if (m.op === 'tap') return m.x >= 0 && m.x <= 1 && m.y >= 0 && m.y <= 1 && native.send({ op: 'tap', x: Number(m.x), y: Number(m.y) });
       if (m.op === 'move') return native.send({ op: 'move', x: num(m.x, 2000), y: num(m.y, 2000) });
       if (m.op === 'scroll') return native.send({ op: 'scroll', d: num(m.d, 2400) });
       if (m.op === 'click') return native.send({ op: 'click', right: !!m.right });

@@ -1,4 +1,4 @@
-# Reads one JSON command per line on stdin: move, click, tap, down, up, scroll, type, key, focus, activate, screenoff, suspend.
+# Reads one JSON command per line on stdin: move, click, down, up, scroll, type, key, focus, activate, screenoff, suspend.
 $ErrorActionPreference = 'Stop'
 [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
 Add-Type @'
@@ -17,7 +17,6 @@ public static class N {
   [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc p, IntPtr l);
   public static void Move(int x, int y) { mouse_event(1, x, y, 0, UIntPtr.Zero); }
   public static void Click(bool right) { uint d = right ? 8u : 2u; mouse_event(d,0,0,0,UIntPtr.Zero); mouse_event(d*2,0,0,0,UIntPtr.Zero); }
-  public static void Tap(double x, double y) { mouse_event(0x8001, (int)(x * 65535), (int)(y * 65535), 0, UIntPtr.Zero); Click(false); } // a spot on the main screen
   public static void Hold(bool down) { mouse_event(down ? 2u : 4u,0,0,0,UIntPtr.Zero); }
   public static void Scroll(int d) { mouse_event(0x800, 0, 0, d, UIntPtr.Zero); }
   static void Key(byte k) { keybd_event(k,0x76,0,UIntPtr.Zero); keybd_event(k,0x76,2,UIntPtr.Zero); } // 0x76 = F24 scan code
@@ -73,7 +72,6 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     switch ($m.op) {
       'move'     { [N]::Move($m.x, $m.y) }
       'click'    { [N]::Click([bool]$m.right) }
-      'tap'      { [N]::Tap([double]$m.x, [double]$m.y) }
       'down'     { [N]::Hold($true) }
       'up'       { [N]::Hold($false) }
       'scroll'   { [N]::Scroll($m.d) }
