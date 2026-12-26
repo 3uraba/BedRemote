@@ -27,6 +27,8 @@
   <symbol id="i-history" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.500-5.800M4 4v4h4M12 8v4.500l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-mouse" viewBox="0 0 24 24"><rect x="6.500" y="3" width="11" height="18" rx="5.500" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7v3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M9 6h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-6-6zM11.500 9.500l5 5m0-5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M4 6h16M4 12h9M4 18h9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M16 11.500v7l5.500-3.500z" fill="currentColor"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
 </svg>
 
@@ -68,6 +70,7 @@
   </div>
   <nav aria-label="Screens">
     <button data-tab="home"><svg><use href="#i-home"/></svg>Home</button>
+    <button data-tab="upnext"><svg><use href="#i-list"/></svg>Up next</button>
     <button data-tab="history"><svg><use href="#i-history"/></svg>History</button>
     <button data-tab="mouse"><svg><use href="#i-mouse"/></svg>Mouse</button>
   </nav>
@@ -99,8 +102,24 @@
   <div class="extras">
     <button id="full" data-cmd="fullscreen"><svg><use href="#i-full"/></svg>Fullscreen</button>
     <button id="cc" data-cmd="captions"><b>CC</b>Captions</button>
+    <button id="speed" aria-label="Playback speed"><b id="rate">1×</b>Speed</button>
+    <button id="sleep"><svg><use href="#i-moon"/></svg><span id="sleepLeft">Sleep</span></button>
   </div>
 </section>
+<dialog id="bed" aria-labelledby="bedTitle">
+  <h2 id="bedTitle">Stop playing after</h2>
+  <div class="picks">
+    <button data-min="15">15 min</button><button data-min="30">30 min</button><button data-min="45">45 min</button>
+    <button data-min="60">1 hour</button><button data-min="90">1½ hours</button><button data-min="end">This video</button>
+  </div>
+  <h2>Then</h2>
+  <div class="picks" id="then">
+    <button data-then="pause">Just pause</button><button data-then="screen">Screen off</button><button data-then="pc">PC sleeps</button>
+  </div>
+  <p id="bedNote"></p>
+  <button id="bedOff" class="wide" hidden>Turn off the timer</button>
+  <button id="bedClose" class="wide">Close</button>
+</dialog>
 <div id="toast" role="alert"></div>
 <script src="app.js"></script>
 </body>

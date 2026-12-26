@@ -14,6 +14,7 @@ const port = server.address().port;
 test.after(() => { server.close(); server.closeAllConnections(); });
 const get = (path, headers = {}) => new Promise(r => http.get({ port, host: '127.0.0.1', path, headers }, res => { let b = ''; res.on('data', d => b += d); res.on('end', () => r({ code: res.statusCode, body: b })); }));
 const open = (path, origin) => new Promise(r => { const w = new WebSocket(`ws://127.0.0.1:${port}${path}`, { origin }); w.log = []; w.on('message', d => w.log.push(JSON.parse(d))); w.on('open', () => r(w)); w.on('error', () => r(null)); });
+const EXT = 'chrome-extension://' + id;
 const until = async f => { for (let i = 0; i < 100; i++) { const v = f(); if (v) return v; await new Promise(r => setTimeout(r, 10)); } assert.fail('timed out'); };
 
 test('only home and Tailscale addresses are allowed', () => {
@@ -56,4 +57,45 @@ test('commands reach the extension and answers come back to the right phone', as
   await until(() => sent.length >= 3);
   assert.deepEqual(sent, [{ op: 'type', back: 2, text: 'h\u00e9!' }, { op: 'key', vk: 13 }, { op: 'key', vk: 38 }]);
   phone.close(); other.close(); ext.close();
+});
+
+// The sleep timer, with a "minute" of 300 ms and a stand-in browser that remembers what it was told.
+async function bedroom(t) {
+  const did = [], s = createServer({ token, minute: 300, native: { send: m => did.push(m.op), ask: async () => true } });
+  await new Promise(r => s.listen(0, '127.0.0.1', r));
+  const join = (path, origin) => new Promise(r => { const w = new WebSocket(`ws://127.0.0.1:${s.address().port}${path}`, { origin }); w.log = []; w.on('message', d => w.log.push(JSON.parse(d))); w.on('open', () => r(w)); });
+  t.after(() => { s.close(); s.closeAllConnections(); });
+  const ext = await join('/ext', EXT), phone = await join(`/r/${token}/ws`), fades = [];
+  ext.on('message', d => { const m = JSON.parse(d); if (!m.cmd) return; m.cmd === 'fade' ? fades.push(m.args.to) : did.push(m.cmd); ext.send(JSON.stringify({ id: m.id, result: true })); });
+  const status = x => ext.send(JSON.stringify({ status: { videoId: 'aaaaaaaaaaa', time: 10, duration: 600, rate: 1, volume: 80, ...x } }));
+  status(); await until(() => phone.log.some(m => m.status));
+  return { did, fades, ext, phone, status, sleep: args => phone.send(JSON.stringify({ id: 1, cmd: 'sleep', args })) };
+}
+test('the sleep timer fades, pauses, restores the volume and then sleeps, with the phone gone', async t => {
+  const b = await bedroom(t);
+  b.sleep({ minutes: 1, then: 'pc' });
+  await until(() => b.phone.log.some(m => m.sleep?.left > 0)); b.phone.close();
+  await until(() => b.did.includes('suspend'));
+  assert.deepEqual(b.did, ['pause', 'suspend']);
+  const watched = () => b.ext.log.filter(m => m.phones !== undefined).map(m => m.phones).join();
+  await until(() => watched() === '0,1,1,1,0'); // still watched after the phone left, until bedtime
+  assert.ok(b.fades.length > 3 && Math.min(...b.fades) < 40, b.fades.join()); assert.equal(b.fades.at(-1), 80);
+});
+test('turning the timer off mid-fade restores the volume and nothing stops', async t => {
+  const b = await bedroom(t);
+  b.sleep({ minutes: 1, then: 'pause' }); await until(() => b.fades.length > 2);
+  b.sleep({ off: true }); await new Promise(r => setTimeout(r, 400));
+  assert.equal(b.fades.at(-1), 80); assert.deepEqual(b.did, []);
+});
+test('"this video" stops before the next one, allows for speed and ignores adverts', async t => {
+  const b = await bedroom(t), wait = () => new Promise(r => setTimeout(r, 60));
+  b.sleep({ end: true, then: 'screen' }); await until(() => b.phone.log.some(m => m.sleep?.end));
+  b.status({ time: 14, duration: 15, ad: true }); await wait(); assert.deepEqual(b.did, []);
+  b.status({ time: 594 }); await wait(); assert.deepEqual(b.did, []);
+  b.status({ time: 596, rate: 2 }); await until(() => b.did.includes('screenoff'));
+  assert.deepEqual(b.did, ['pause', 'screenoff']);
+  b.status({ live: true }); await wait(); b.sleep({ end: true, then: 'pause' });
+  await until(() => b.phone.log.some(m => /live/.test(m.error)));
+  for (const a of [{ minutes: 0, then: 'pause' }, { minutes: 'x', then: 'pause' }, { minutes: 5, then: 'format' }]) b.sleep(a);
+  await until(() => b.phone.log.filter(m => m.error).length === 4);
 });

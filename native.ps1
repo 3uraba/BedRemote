@@ -1,4 +1,4 @@
-# Reads one JSON command per line on stdin: move, click, scroll, type, key, focus, activate.
+# Reads one JSON command per line on stdin: move, click, scroll, type, key, focus, activate, screenoff, suspend.
 $ErrorActionPreference = 'Stop'
 [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
 Add-Type @'
@@ -56,6 +56,10 @@ public static class N {
     for (int i = 0; i < 20 && GetForegroundWindow() != found; i++) System.Threading.Thread.Sleep(15);
     return GetForegroundWindow() == found;
   }
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("powrprof.dll")] static extern bool SetSuspendState(bool hibernate, bool force, bool noWake);
+  public static void ScreenOff() { PostMessage((IntPtr)0xFFFF, 0x112, (IntPtr)0xF170, (IntPtr)2); } // moving the mouse wakes it
+  public static void Suspend() { SetSuspendState(false, false, false); }
   public static bool Activate(string title) { if (!Focus(title)) return false; Key(0x87); return true; }
 }
 '@
@@ -69,6 +73,8 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       'scroll'   { [N]::Scroll($m.d) }
       'type'     { if ($m.back) { [N]::Press(8, [int]$m.back) }; if ($m.text) { [N]::Type([string]$m.text) } }
       'key'      { [N]::Press([int]$m.vk, 1) }
+      'screenoff' { [N]::ScreenOff() }
+      'suspend'  { [N]::Suspend() }
       'focus'    { $ok = [N]::Focus($m.title) }
       'activate' { $ok = [N]::Activate($m.title) }
     }

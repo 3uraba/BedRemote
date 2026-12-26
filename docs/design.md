@@ -22,3 +22,9 @@ Used in a dark room, one-handed. Reference: YouTube Music's now-playing screen a
 - Player: opens over everything, tinted by the video's blurred picture. One 80 px round play button is the first thing you see.
 - Near-black background, cream controls, amber only for what is switched on. Targets 48 px or more, 8 px spacing, three text sizes (13/15/20).
 - Typing: the phone's own keyboard, sent to the PC as it changes, so autocorrect and swiping work.
+
+## Position (2026-12-26)
+Rivals split in two: YouTube remotes that are stuck when YouTube's buttons aren't enough (CouchTube, YT Remote, RemoteTube), and mouse apps that know nothing about YouTube (Unified Remote, Remote Mouse). BedRemote does both, from a web page, with no server in between: **you never have to get up.** New work is judged by that line.
+- Closed: sleep timer, Up next, speed, double-click setup, a message when the cookie notice blocks playback.
+- Still behind: one-click install (CouchTube is in the Chrome Web Store), queue and lock-screen controls (YT Remote), Skip ad, Mac and Linux.
+- The sleep timer runs in server.js, so a locked phone doesn't matter. A timer more than a minute overdue is dropped: the PC was asleep, and it must not stop the next day's video.

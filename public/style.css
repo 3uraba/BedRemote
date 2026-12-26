@@ -78,8 +78,19 @@ input[type=range]::-moz-range-thumb { width:20px; height:20px; border:0; border-
 .flip { transform:scaleX(-1); }
 .volume { display:flex; align-items:center; gap:8px; }
 #mute { margin-left:-12px; }
-.extras { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
-.extras button { grid-auto-flow:column; justify-content:center; gap:8px; height:56px; border-radius:16px; background:var(--raised); font-weight:600; }
+.extras { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+.extras button { align-content:center; gap:4px; height:64px; border-radius:16px; background:var(--raised); font-size:13px; font-variant-numeric:tabular-nums; }
+.extras b { font-size:15px; line-height:24px; }
+#bed { width:100%; max-width:none; margin:auto 0 0; padding:24px 16px max(16px,env(safe-area-inset-bottom)); border:0; border-radius:24px 24px 0 0; background:var(--panel); color:var(--text); }
+#bed::backdrop { background:#000a; }
+#bed h2 { margin:0 0 8px; font-size:15px; font-weight:600; }
+#bed p { min-height:40px; margin-bottom:8px; font-size:13px; color:var(--dim); }
+.picks { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:24px; }
+#then { margin-bottom:8px; }
+.picks button,.wide { height:56px; border-radius:16px; background:var(--raised); font-weight:600; }
+.picks button[aria-pressed=true] { background:var(--amber); color:var(--ink); }
+.wide { width:100%; margin-top:8px; }
+#bedClose { background:none; }
 .extras button.on { background:var(--amber); color:var(--ink); }
 #toast { position:fixed; z-index:3; left:16px; right:16px; top:max(16px,env(safe-area-inset-top)); padding:16px; border-radius:16px; background:var(--text); color:var(--ink); text-align:center; opacity:0; transform:translateY(-16px); transition:.2s ease-out; pointer-events:none; }
 #toast.show { opacity:1; transform:none; }

@@ -10,7 +10,8 @@ import QRCode from 'qrcode';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const EXT_ORIGIN = 'chrome-extension://' + fs.readFileSync(path.join(here, 'extension-id.txt'), 'utf8').trim();
-const PHONE_CMDS = new Set(['list', 'more', 'play', 'toggle', 'seek', 'skip', 'next', 'prev', 'volume', 'mute', 'captions', 'fullscreen']);
+const PHONE_CMDS = new Set(['list', 'more', 'play', 'toggle', 'seek', 'skip', 'next', 'prev', 'volume', 'mute', 'captions', 'fullscreen', 'speed']);
+const NO_BROWSER = 'Brave is not connected. Is it open on the PC?';
 
 const KEYS = { Enter: 13, Backspace: 8, Tab: 9, Escape: 27, Left: 37, Up: 38, Right: 39, Down: 40 };
 
@@ -65,12 +66,67 @@ function startNative() {
   };
 }
 
-export function createServer({ token, native = startNative(), port = 8787 }) {
+// `minute` is only ever changed by the tests.
+export function createServer({ token, native = startNative(), port = 8787, minute = 60000 }) {
   if (!token || token.length < 20) throw new Error('BEDREMOTE_TOKEN is missing. Run setup.ps1 first.');
   let ext = null, n = 0;
   const phones = new Set(), pending = new Map();
   const send = (ws, m) => ws?.readyState === 1 && ws.send(JSON.stringify(m));
   const toPhones = m => phones.forEach(p => send(p, m));
+  const call = (cmd, args = {}) => new Promise(res => {
+    if (!ext) return res({ error: NO_BROWSER });
+    const id = ++n, done = m => { clearTimeout(timer); pending.delete(id); res(m); };
+    const timer = setTimeout(done, 25000, { error: 'YouTube took too long to answer' });
+    pending.set(id, done);
+    send(ext, { id, cmd, args });
+  });
+
+  // Sleep timer. It runs here, so it still works when the phone locks or loses the Wi-Fi.
+  let bed = null, last = null;
+  const watchers = () => send(ext, { phones: phones.size || (bed ? 1 : 0) }); // keeps status coming
+  const bedState = () => bed && { end: !bed.at, left: bed.at ? Math.max(0, bed.at - Date.now()) : null, then: bed.then };
+  function setBed(b) {
+    clearInterval(bed?.timer);
+    if (bed?.base != null) call('fade', { to: bed.base });
+    bed = b;
+    if (b?.at) b.timer = setInterval(checkBed, minute / 60);
+    toPhones({ sleep: bedState() }); watchers();
+  }
+  function startBed({ minutes, end, then }) {
+    if (!['pause', 'screen', 'pc'].includes(then)) throw new Error('Unknown sleep setting');
+    if (end) {
+      if (!ext || !last?.videoId) throw new Error('Play a video first');
+      if (last.live) throw new Error('A live video has no end. Pick a time instead.');
+      return setBed({ at: null, then, id: last.videoId, near: false });
+    }
+    if (!Number.isInteger(minutes) || minutes < 1 || minutes > 240) throw new Error('Pick 1 to 240 minutes');
+    setBed({ at: Date.now() + minutes * minute, then, base: null, faded: 0 });
+  }
+  function checkBed() {
+    if (!bed) return;
+    if (bed.at) {
+      const left = bed.at - Date.now();
+      if (left < -minute) return setBed(null); // the PC was asleep: don't stop tomorrow's video
+      if (left <= 0) return bedtime();
+      if (left > minute || !last?.videoId || Date.now() - bed.faded < minute / 12) return;
+      bed.base ??= last.volume; bed.faded = Date.now();
+      return call('fade', { to: Math.round(bed.base * Math.max(0.05, left / minute)) });
+    }
+    if (!last?.videoId || last.ad) return;
+    if (last.videoId !== bed.id) { if (bed.near) return bedtime(); bed.id = last.videoId; }
+    const left = last.duration ? (last.duration - last.time) / (last.rate || 1) : Infinity;
+    bed.near = left < 8;
+    if (left < 2.5) bedtime(); // before autoplay starts the next one
+  }
+  async function bedtime() {
+    const { then, base, timer } = bed;
+    clearInterval(timer); bed = null;
+    toPhones({ sleep: null });
+    await call('pause');
+    if (base != null) await call('fade', { to: base }); // normal volume again in the morning
+    watchers();
+    if (then !== 'pause') native.send({ op: then === 'pc' ? 'suspend' : 'screenoff' });
+  }
   const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 
   const server = http.createServer(async (req, res) => {
@@ -127,21 +183,21 @@ export function createServer({ token, native = startNative(), port = 8787 }) {
   function onExt(ws) {
     ext?.close(); ext = ws;
     toPhones({ ext: true });
-    send(ws, { phones: phones.size });
+    watchers();
     ws.on('message', async d => {
       const m = parse(d);
-      if (m.status !== undefined) toPhones({ status: m.status });
+      if (m.status !== undefined) { last = m.status; toPhones({ status: last }); if (bed && !bed.at) checkBed(); }
       else if (m.native === 'focus' || m.native === 'activate')
         send(ws, { nativeId: m.nativeId, ok: await native.ask({ op: m.native, title: String(m.title) }) });
-      else if (m.id) { const p = pending.get(m.id); pending.delete(m.id); if (p) { clearTimeout(p.timer); send(p.ws, { id: p.id, result: m.result, error: m.error }); } }
+      else if (m.id) pending.get(m.id)?.(m);
     });
-    ws.on('close', () => { if (ext === ws) { ext = null; toPhones({ ext: false }); } });
+    ws.on('close', () => { if (ext === ws) { ext = last = null; toPhones({ ext: false }); } });
   }
 
   function onPhone(ws) {
     phones.add(ws);
-    send(ws, { ext: !!ext });
-    send(ext, { phones: phones.size });
+    send(ws, { ext: !!ext, sleep: bedState() });
+    watchers();
     const num = (v, max) => Math.max(-max, Math.min(max, Math.round(Number(v) || 0)));
     ws.on('message', d => {
       const m = parse(d);
@@ -154,17 +210,18 @@ export function createServer({ token, native = startNative(), port = 8787 }) {
         return (text || back) && native.send({ op: 'type', back, text });
       }
       if (m.op === 'key') return Object.hasOwn(KEYS, m.key) && native.send({ op: 'key', vk: KEYS[m.key] });
+      if (m.cmd === 'sleep') {
+        try { m.args?.off ? setBed(null) : startBed(m.args ?? {}); return send(ws, { id: m.id, result: true }); }
+        catch (e) { return send(ws, { id: m.id, error: e.message }); }
+      }
       if (!PHONE_CMDS.has(m.cmd)) return;
-      if (!ext) return send(ws, { id: m.id, error: 'Brave is not connected. Is it open on the PC?' });
-      const id = ++n;
-      const timer = setTimeout(() => { if (pending.delete(id)) send(ws, { id: m.id, error: 'YouTube took too long to answer' }); }, 25000);
-      pending.set(id, { ws, id: m.id, timer });
-      send(ext, { id, cmd: m.cmd, args: m.args ?? {} });
+      if (m.cmd === 'volume' && bed?.base != null) bed.base = num(m.args?.to, 100);
+      call(m.cmd, m.args ?? {}).then(r => send(ws, { id: m.id, result: r.result, error: r.error }));
     });
-    ws.on('close', () => { phones.delete(ws); send(ext, { phones: phones.size }); });
+    ws.on('close', () => { phones.delete(ws); watchers(); });
   }
 
-  server.on('close', () => { clearInterval(beat); native.stop?.(); });
+  server.on('close', () => { clearInterval(beat); clearInterval(bed?.timer); native.stop?.(); });
   return server;
 }
 

@@ -60,15 +60,15 @@ async function needTab() {
 }
 async function page(id, fn, args = {}) {
   const call = async () => (await chrome.scripting.executeScript({
-    target: { tabId: id }, world: 'MAIN', args: [fn, args],
+    target: { tabId: id }, world: 'MAIN', injectImmediately: true, args: [fn, args], // don't wait for a slow page to finish
     func: async (fn, args) => {
-      if (!window.__bedRemote) return { missing: true };
+      if (window.__bedRemote?.version !== 2) return { missing: true };
       try { return { value: await window.__bedRemote[fn](args) }; } catch (e) { return { error: e.message }; }
     },
   }))[0].result;
   let r = await call();
   if (r?.missing) {
-    await chrome.scripting.executeScript({ target: { tabId: id }, world: 'MAIN', files: ['page.js'] });
+    await chrome.scripting.executeScript({ target: { tabId: id }, world: 'MAIN', injectImmediately: true, files: ['page.js'] });
     r = await call();
   }
   if (r?.error) throw new Error(r.error);
@@ -83,13 +83,22 @@ async function toFront(id) {
 }
 // Runs an action in the page from a real key press, which fullscreen and sound need.
 async function withKey(id, action) {
-  await page(id, 'arm', { action });
-  const t = await toFront(id);
-  if (!await native('activate', t.title)) throw new Error('Could not bring Brave to the front');
-  return page(id, 'armed');
+  let front = false;
+  for (let i = 0; i < 3; i++) {
+    await page(id, 'arm', { action });
+    // The window is found by its title, which YouTube changes while a video opens, so look again each time.
+    if (await native('activate', (await toFront(id)).title)) { front = true; if (await page(id, 'armed')) return true; }
+    else await sleep(400);
+  }
+  if (!front) throw new Error('Could not bring Brave to the front');
+  return false;
 }
 
 async function run(cmd, args) {
+  if (cmd === 'pause' || cmd === 'fade') { // from the sleep timer, which must never open or start anything
+    const t = await findTab();
+    return t && !t.discarded ? page(t.id, cmd, args) : false;
+  }
   const tab = await needTab();
   if (cmd === 'play') {
     if (!/^[\w-]{11}$/.test(args.videoId)) throw new Error('Bad video');
@@ -113,7 +122,13 @@ async function run(cmd, args) {
       await sleep(150);
     }
     // Browsers start videos paused or muted until a real key press.
-    if (s?.videoId === args.videoId && (s.paused || (s.muted && !(before?.videoId && before.muted)))) await withKey(tab.id, 'play');
+    const silent = s => s?.videoId === args.videoId && (s.paused || (s.muted && !(before?.videoId && before.muted)));
+    for (let i = 0; i < 3 && silent(s); i++) {
+      if (await page(tab.id, 'notice')) throw new Error('YouTube is asking about cookies on the PC. Answer it with the Mouse tab, then play again.');
+      await withKey(tab.id, 'play');
+      await sleep(500); // YouTube can mute or pause it again while it is still starting
+      s = await page(tab.id, 'status').catch(() => null);
+    }
     await native('focus', (await chrome.tabs.get(tab.id)).title);
     if (before?.fullscreen && !(await page(tab.id, 'status'))?.fullscreen) await withKey(tab.id, 'fullscreen');
     return { inPage };
@@ -133,7 +148,7 @@ let ticking = false;
 async function tick() {
   if (ticking || !phones) return;
   ticking = true;
-  try { const t = await findTab(); send({ status: t && t.status === 'complete' ? await page(t.id, 'status') : null }); }
+  try { const t = await findTab(); send({ status: t && !t.discarded ? await page(t.id, 'status') : null }); }
   catch { send({ status: null }); }
   finally { ticking = false; }
 }

@@ -1,6 +1,6 @@
 // Runs inside the YouTube page. Everything the remote can do to the page lives here.
 (() => {
-  if (window.__bedRemote) return;
+  if (window.__bedRemote?.version === 2) return;
   const player = () => document.getElementById('movie_player');
   const video = () => document.querySelector('#movie_player video');
   const onWatch = () => location.pathname === '/watch';
@@ -41,7 +41,7 @@
         else walk(v);
       }
     };
-    walk(data.contents || data.onResponseReceivedActions || data.onResponseReceivedCommands || data);
+    walk(data.contents || data.onResponseReceivedEndpoints || data.onResponseReceivedActions || data.onResponseReceivedCommands || data);
     return { items, next };
   }
   function initialData(html) {
@@ -69,6 +69,7 @@
   const actions = {
     play: async () => { player().unMute(); await video().play(); return true; },
     fullscreen: async () => {
+      if (document.fullscreenElement) return true;
       document.querySelector('.ytp-fullscreen-button').click();
       for (let i = 0; i < 20 && !document.fullscreenElement; i++) await sleep(50);
       return !!document.fullscreenElement;
@@ -84,16 +85,17 @@
   let armedResult = Promise.resolve(false);
 
   window.__bedRemote = {
-    parse, initialData,
+    version: 2, parse, initialData,
     async list({ kind, q }) {
-      const url = kind === 'search' ? '/results?search_query=' + encodeURIComponent(q) : PATHS[kind];
+      const url = kind === 'upnext' ? '/watch?v=' + need().getVideoData().video_id : kind === 'search' ? '/results?search_query=' + encodeURIComponent(q) : PATHS[kind];
       if (!url) throw new Error('Unknown list');
       const data = initialData(await (await fetch(url, { credentials: 'include' })).text());
       const loggedIn = !!window.ytcfg?.get('LOGGED_IN');
-      return { ...parse(data), loggedIn };
+      const side = data.contents?.twoColumnWatchNextResults?.secondaryResults;
+      return { ...parse(kind === 'upnext' ? side ?? {} : data), loggedIn };
     },
     async more({ kind, next }) {
-      const r = await fetch(`/youtubei/v1/${kind === 'search' ? 'search' : 'browse'}?prettyPrint=false`, {
+      const r = await fetch(`/youtubei/v1/${{ search: 'search', upnext: 'next' }[kind] || 'browse'}?prettyPrint=false`, {
         method: 'POST', credentials: 'include',
         headers: { 'Content-Type': 'application/json', ...await auth() },
         body: JSON.stringify({ context: ytcfg.get('INNERTUBE_CONTEXT'), continuation: next }),
@@ -109,6 +111,7 @@
         videoId: d.video_id, title: d.title, channel: d.author, live: !!d.isLive,
         time: v.currentTime, duration: Number.isFinite(v.duration) ? v.duration : 0,
         paused: v.paused, volume: p.getVolume(), muted: p.isMuted(), fullscreen: !!document.fullscreenElement,
+        rate: v.playbackRate, ad: p.classList.contains('ad-showing'),
         captions: document.querySelector('.ytp-subtitles-button')?.getAttribute('aria-pressed') === 'true',
       };
     },
@@ -135,6 +138,10 @@
     next() { need().nextVideo(); },
     prev() { need(); if (video().currentTime > 5) player().seekTo(0, true); else history.back(); },
     volume({ to }) { const p = need(); p.unMute(); p.setVolume(Math.max(0, Math.min(100, Number(to)))); },
+    // Sleep timer: changes the volume without unmuting.
+    fade({ to }) { if (onWatch()) player()?.setVolume?.(Number(to)); return true; },
+    pause() { if (onWatch()) player()?.pauseVideo?.(); return true; },
+    speed({ to }) { need().setPlaybackRate(Math.max(0.25, Math.min(2, Number(to) || 1))); },
     mute() { const p = need(); p.isMuted() ? p.unMute() : p.mute(); },
     captions() {
       need();
@@ -142,9 +149,11 @@
       if (!b || b.disabled || b.style.display === 'none') throw new Error('This video has no captions');
       b.click();
     },
+    // YouTube's cookie notice holds every video until someone answers it. That choice is the user's.
+    notice: () => [...document.querySelectorAll('ytd-consent-bump-v2-lightbox')].some(e => e.offsetHeight > 0 || [...e.children].some(c => c.offsetHeight > 0)),
     exitFullscreen: () => document.exitFullscreen().then(() => true),
     arm({ action }) {
-      armedResult = new Promise(done => { armed = { action, done }; setTimeout(() => { if (armed?.done === done) armed = null; done(false); }, 5000); });
+      armedResult = new Promise(done => { armed = { action, done }; setTimeout(() => { if (armed?.done === done) { armed = null; done(false); } }, 2500); });
       return true;
     },
     armed: () => armedResult,

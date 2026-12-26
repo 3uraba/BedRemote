@@ -1,22 +1,37 @@
 # BedRemote
 
-Control YouTube on your Windows PC from your phone, without getting out of bed. The remote is a web page, so there is no phone app to install, and it uses the YouTube you are already signed in to.
+**The YouTube remote for when you're already in bed, with a real mouse and keyboard for everything the buttons can't do.**
 
-- Search, home and history on the phone. Tap a video and it plays on the PC.
-- Play, pause, seek, next, volume, captions and fullscreen. Changing video keeps fullscreen.
-- A trackpad and keyboard for anything else.
+Pick a video on your phone and it plays on your Windows PC, in the browser you're already signed in to. If the PC shows a cookie notice, a pop-up or another website, slide your thumb and click it away. You don't have to get up.
+
+- **No phone app and no account.** The remote is a web page, for iPhone or Android.
+- **No server in the middle.** Your phone talks straight to your PC over your own Wi-Fi, or over Tailscale.
+- **Your YouTube.** Search, home, Up next and watch history, all on the phone.
+- **Everything in the player.** Play, seek, volume, speed, captions, and fullscreen that stays on when you change video.
+- **Sleep timer.** 15 to 90 minutes, or the end of this video. The sound fades out over the last minute, then the video pauses. It can also turn the screen off or put the PC to sleep. The PC runs the timer, so your phone can lock.
+- **A real trackpad and keyboard.** They move the PC's own mouse and type into any window, with autocorrect, swiping and emoji.
+
+## How it compares
+
+Checked on 26 December 2026 from each project's own page, and from the source code of CouchTube and YT Remote.
+
+| | BedRemote | [CouchTube](https://github.com/moumbou/couchtube) | [YT Remote](https://github.com/YelloMush/yt-remote) | [Unified Remote](https://www.unifiedremote.com/features) |
+|---|---|---|---|---|
+| Works without a phone app | Yes | Yes | Yes, with fewer features | No |
+| Browse YouTube on the phone | Yes | Yes | Yes | Not listed |
+| Watch history | Yes | No | No | Not listed |
+| Real mouse and keyboard | Yes | No | No, its touchpad is for YouTube gestures | Yes |
+| Sleep timer | Pause, screen off or PC sleep | Pause | Pause, screen off or PC sleep | Not listed |
+| Phone to PC | Direct | Through its relay, or run your own | Direct | Direct |
+| Install | Script and unpacked extension | One click | Script and unpacked extension | Installer and app |
+
+**Pick something else if** you want a one-click install, a Mac or Linux PC, or a Skip ad button (CouchTube), or lock-screen controls and a video queue on Android (YT Remote).
 
 ## Set up
 
 You need Windows 10 or 11, [Node.js](https://nodejs.org) 20 or newer, and Brave, Chrome or Edge. It has been tested with Brave.
 
-1. In this folder, run:
-
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File setup.ps1
-   ```
-
-   If Windows asks about the firewall, allow **private networks**.
+1. Download this project, unzip it somewhere permanent and double-click **`setup.cmd`**. If Windows asks about the firewall, allow **private networks**.
 2. In the browser, open `brave://extensions` (or `chrome://extensions`), turn on **Developer mode**, choose **Load unpacked** and pick the `extension` folder.
 3. Scan the code on the page that opened, with the phone on the same Wi-Fi. Then use the phone browser's menu to add the page to your home screen.
 
@@ -24,10 +39,11 @@ To see the code again, open `http://localhost:8787/pair` on the PC.
 
 ## Good to know
 
-- The PC has to be awake.
+- The PC has to be awake, and the remote can't wake it. If you choose "PC sleeps", you'll have to get up to start it again. "Screen off" comes back when you move the mouse from the phone.
+- After updating, run `setup.cmd` again and press the reload arrow on BedRemote in `brave://extensions`.
 - If the phone can't find the PC any more, the router may have given the PC a new address. Scan the code again, or reserve the address in the router.
 - With [Tailscale](https://tailscale.com) running, the pairing page also shows a Tailscale code.
-- `setup.ps1 -NewCode` unpairs every phone. `setup.ps1 -Remove` undoes the setup.
+- `setup.cmd -NewCode` unpairs every phone. `setup.cmd -Remove` undoes the setup.
 
 ## Privacy and security
 
@@ -39,4 +55,4 @@ The phone page talks to `server.js`, which passes commands to the browser extens
 
 ## Tests
 
-`npm test` runs the quick checks. `node test/phone.mjs` drives the phone page in a hidden browser. `node test/typing.mjs` types into a small window of its own. `node test/live.mjs` opens a throwaway Brave window and tries everything on real YouTube, with BedRemote itself stopped.
+`npm test` runs the quick checks. `node test/phone.mjs` drives the phone page in a hidden browser. `node test/typing.mjs` types into a small window of its own. `node test/live.mjs` opens a throwaway Brave window and tries everything on real YouTube. It leaves your own browser and a running BedRemote alone.

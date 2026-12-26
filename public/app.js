@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-let ws, seq = 0, ext = null, status = null, tab = 'home', query = '', next = null, view = 0, toastTimer;
+let ws, seq = 0, ext = null, status = null, tab = 'home', query = '', next = null, view = 0, toastTimer, bed = null, upFor = null;
 const waiting = new Map(), holding = {};
 
 const raw = m => ws?.readyState === 1 && (ws.send(JSON.stringify(m)), true);
@@ -27,6 +27,7 @@ function connect() {
       if (!ext) { if (was) toast('Brave was closed on the PC'); status = null; draw(); if (tab !== 'mouse' && !$('list').children.length) note('Open Brave on the PC to start.'); }
       else if (!was && tab !== 'mouse' && !$('list').children.length) load();
     }
+    if ('sleep' in m) { bed = m.sleep && { ...m.sleep, at: Date.now() + m.sleep.left }; drawBed(); }
     if ('status' in m) { status = m.status; draw(); }
     if (m.id) { const w = waiting.get(m.id); waiting.delete(m.id); if (w) m.error ? w.rej(new Error(m.error)) : w.res(m.result); }
   };
@@ -61,6 +62,8 @@ function draw() {
   picture($('art'), s.videoId, true); picture($('glow'), s.videoId); picture($('miniArt'), s.videoId);
   for (const id of ['play', 'miniPlay']) icon($(id), s.paused ? 'play' : 'pause');
   icon($('mute'), s.muted ? 'muted' : 'vol');
+  if (tab === 'upnext' && upFor && upFor !== s.videoId) { upFor = s.videoId; load(); }
+  $('rate').textContent = (s.rate || 1) + '×'; $('speed').classList.toggle('on', (s.rate || 1) !== 1);
   $('cc').classList.toggle('on', s.captions); $('full').classList.toggle('on', s.fullscreen);
   $('miniBar').style.width = (s.duration ? s.time / s.duration * 100 : 0) + '%';
   if (!holding.seek) { $('seek').max = Math.floor(s.duration || 1); $('seek').value = s.time; $('time').textContent = clock(s.time); fill($('seek')); }
@@ -110,6 +113,7 @@ function card(v) {
 }
 async function load(more) {
   const mine = more ? view : ++view, kind = tab;
+  if (kind === 'upnext') upFor = status?.videoId;
   if (!more) { $('list').replaceChildren(); next = null; note('Loading…'); $('scroll').scrollTop = 0; }
   try {
     const r = await ask(more ? 'more' : 'list', more ? { kind, next } : { kind, q: query });
@@ -170,6 +174,31 @@ document.querySelectorAll('[data-key]').forEach(b => {
 });
 
 document.querySelectorAll('[data-cmd]').forEach(b => b.onclick = () => act(b.dataset.cmd));
+// Speed: one button steps through the useful speeds.
+const SPEEDS = [1, 1.25, 1.5, 1.75, 2, 0.75];
+$('speed').onclick = () => act('speed', { to: SPEEDS[(SPEEDS.indexOf(status?.rate || 1) + 1) % SPEEDS.length] });
+
+// Sleep timer. The PC runs it; this only shows and sets it.
+const THEN = { pause: 'The sound fades out over the last minute, then the video pauses.', screen: 'Pauses, then turns the PC screen off. The Mouse tab wakes it.', pc: 'Pauses, then puts the PC to sleep. The remote can’t wake it, so you’d have to get up.' };
+let then = localStorage.then in THEN ? localStorage.then : 'pause';
+function drawBed() {
+  $('sleep').classList.toggle('on', !!bed); $('bedOff').hidden = !bed;
+  $('sleepLeft').textContent = !bed ? 'Sleep' : bed.end ? 'At end' : clock(Math.max(0, bed.at - Date.now()) / 1000);
+  document.querySelectorAll('[data-then]').forEach(b => b.setAttribute('aria-pressed', b.dataset.then === then));
+  $('bedNote').textContent = THEN[then];
+}
+setInterval(() => bed && !bed.end && drawBed(), 1000);
+$('sleep').onclick = () => { if (bed) then = bed.then; drawBed(); $('bed').showModal(); };
+$('bedClose').onclick = () => $('bed').close();
+$('bed').onclick = e => e.target === $('bed') && $('bed').close();
+$('bedOff').onclick = () => { act('sleep', { off: true }); $('bed').close(); };
+const setBed = args => act('sleep', { ...args, then });
+document.querySelectorAll('[data-min]').forEach(b => b.onclick = () => { setBed(b.dataset.min === 'end' ? { end: true } : { minutes: Number(b.dataset.min) }); $('bed').close(); });
+document.querySelectorAll('[data-then]').forEach(b => b.onclick = () => {
+  then = localStorage.then = b.dataset.then; drawBed();
+  if (bed) setBed(bed.end ? { end: true } : { minutes: Math.max(1, Math.round((bed.at - Date.now()) / 60000)) });
+});
+
 document.querySelectorAll('[data-skip]').forEach(b => b.onclick = () => act('skip', { by: Number(b.dataset.skip) }));
 // While a slider is held, updates from the PC must not move it.
 function slider(id, live, done) {
@@ -211,4 +240,4 @@ pad.onpointerup = pad.onpointercancel = lift;
 
 note('Looking for your PC…');
 document.querySelector('[data-tab=home]').setAttribute('aria-current', 'page');
-draw(); connect();
+draw(); drawBed(); connect();

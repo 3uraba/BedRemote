@@ -17,7 +17,7 @@ const show = (name, ok, extra = '') => { console.log(ok ? 'PASS' : 'FAIL', name,
 const videos = [['aqz-KE-bpKQ', 'Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film', 'Blender', '10:35'], ['eRsGyueVLvQ', 'Sintel - Open Movie by Blender Foundation', 'Blender', '14:48'],
   ['R6MlUcmOul8', 'Tears of Steel - Blender VFX Open Movie', 'Blender', '12:14'], ['WhWc3b3KhnY', 'Spring - Blender Open Movie', 'Blender', '7:44'], ['TLkA0RELQ1g', '<img src=x onerror=window.bad=1> Elephants Dream', 'Blender', '10:54']]
   .map(([videoId, title, channel, length]) => ({ videoId, title, channel, length, info: '23M views · 12 years ago' }));
-const state = { videoId: videos[0].videoId, title: videos[0].title, channel: 'Blender', live: false, time: 214, duration: 635, paused: false, volume: 60, muted: false, fullscreen: true, captions: false };
+const state = { videoId: videos[0].videoId, title: videos[0].title, channel: 'Blender', live: false, time: 214, duration: 635, paused: false, volume: 60, muted: false, fullscreen: true, captions: false, rate: 1 };
 const ext = new WebSocket(`ws://127.0.0.1:${port}/ext`, { origin: 'chrome-extension://' + fs.readFileSync('extension-id.txt', 'utf8').trim() });
 ext.on('message', d => {
   const m = JSON.parse(d); if (!m.cmd) return;
@@ -26,7 +26,7 @@ ext.on('message', d => {
 });
 const beat = setInterval(() => ext.readyState === 1 && ext.send(JSON.stringify({ status: state })), 200);
 
-const profile = path.resolve('.test-profile/phone');
+const profile = path.resolve('.test-profile-phone');
 const browser = spawn(exe, ['--headless=new', '--remote-debugging-port=9334', `--user-data-dir=${profile}`, '--no-first-run', 'about:blank']);
 try {
   let page;
@@ -56,6 +56,12 @@ try {
   await tap('[data-skip="10"]'); show('skip', await did('skip', a => a.by === 10));
   await tap('#full'); show('fullscreen', await did('fullscreen'));
   await tap('#cc'); show('captions', await did('captions'));
+  await tap('#speed'); show('speed steps up', await did('speed', a => a.to === 1.25));
+  await tap('#sleep'); await until(() => js(`document.querySelector('#bed').open`)); await sleep(200); await tap('[data-then=screen]'); await sleep(100); await shot('sleep');
+  show('every sleep button is at least 48 px', !(await small()), await small());
+  await tap('[data-min="30"]'); show('sleep timer counts down', await until(() => js(`/^(30:00|29:5\\d)$/.test(document.querySelector('#sleepLeft').textContent) && !document.querySelector('#bed').open`)));
+  await sleep(300); await shot('player-on');
+  await tap('#sleep'); await sleep(200); await tap('#bedOff'); show('sleep timer turns off', await until(() => js(`document.querySelector('#sleepLeft').textContent==='Sleep'`)));
   await tap('#volume'); show('volume', await did('volume', a => a.to > 40 && a.to < 60));
   await tap('#seek'); show('seek', await did('seek', a => a.to > 280 && a.to < 350));
   await js('history.back()'); show('the back gesture closes the player', await until(async () => !(await open()))); await sleep(400);
@@ -65,6 +71,7 @@ try {
   show('swiping down closes it', await until(async () => !(await open()))); await sleep(400);
   await js(`document.querySelector('#more').click()`); show('show more adds videos', await until(() => js(`document.querySelectorAll('.card').length===6 && !document.querySelector('#more')`)));
   await js(`document.querySelector('#q').value='cats & dogs'; document.querySelector('#search').requestSubmit()`); show('search', await did('list', a => a.kind === 'search' && a.q === 'cats & dogs'));
+  await tap('[data-tab=upnext]'); show('up next', await did('list', a => a.kind === 'upnext'));
   await tap('[data-tab=history]'); show('history', await did('list', a => a.kind === 'history'));
 
   await tap('[data-tab=mouse]'); await until(() => js(`!document.querySelector('#mouse').hidden`));
