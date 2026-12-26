@@ -10,7 +10,7 @@ const exe = process.env.TEST_BROWSER || 'C:/Program Files (x86)/BraveSoftware/Br
 // Its own port and copy of the extension, so a running BedRemote and your own browser are left alone.
 const PORT = 8799;
 const token = randomBytes(24).toString('hex');
-const server = createServer({ token, port: PORT, minute: 6000 });
+const server = createServer({ token, store: { load: () => ({ shared: true }), save() {} }, notice: () => ({ stop() {} }), port: PORT, minute: 6000 });
 await new Promise(r => server.listen(PORT, '127.0.0.1', r));
 const profile = path.resolve('.test-profile');
 fs.rmSync(profile, { recursive: true, force: true });

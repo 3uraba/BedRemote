@@ -3,7 +3,7 @@ import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { timingSafeEqual, createHash } from 'node:crypto';
+import { timingSafeEqual, createHash, createHmac, randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import QRCode from 'qrcode';
@@ -41,6 +41,25 @@ export function canWatch(remote, local, interfaces = os.networkInterfaces()) {
   if (isLoopback(remote)) return true;
   const tail = a => { const [x, y] = plain(a).split('.').map(Number); return x === 100 && y >= 64 && y <= 127; };
   return tail(remote) && Object.entries(interfaces).some(([name, list]) => /tailscale/i.test(name) && list.some(i => i.address === plain(local)));
+}
+
+// Paired phones and settings. No secrets in here: a phone's key is worked out from its id and BEDREMOTE_TOKEN.
+export const fileStore = file => ({
+  load() { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { if (e.code === 'ENOENT') return {}; throw e; } },
+  save(s) { fs.writeFileSync(file + '.new', JSON.stringify(s, null, 1)); fs.renameSync(file + '.new', file); },
+});
+const DAY = 86400000, UNUSED = 90 * DAY, CODE_LIFE = 5 * 60000;
+
+// The small note on the PC's screen: who is watching, or that a phone was paired.
+function startNotice(mode, who, onStop = () => {}) {
+  const proc = spawn('powershell.exe', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', path.join(here, 'notice.ps1'), '-Mode', mode, '-Who', who], { windowsHide: true });
+  let stopped = false;
+  proc.stdout.on('data', d => /STOP/.test(d) && onStop(true));
+  proc.stderr.on('data', d => console.error('notice:', String(d).trim()));
+  proc.stdin.on('error', () => {}); proc.on('error', () => {});
+  // If the note goes away by itself, nobody at the PC would know: stop watching too.
+  proc.on('exit', () => { if (!stopped) onStop(false); });
+  return { stop: () => { stopped = true; proc.kill(); } };
 }
 
 // One capture process per watching phone. It ends when the phone stops looking.
@@ -96,10 +115,51 @@ function startNative() {
 }
 
 // `minute` is only ever changed by the tests.
-export function createServer({ token, native = startNative(), screen = startScreen, port = 8787, minute = 60000 }) {
+export function createServer({ token, native = startNative(), screen = startScreen, notice = startNotice, store = fileStore(path.join(here, 'devices.json')), idle = 30 * 60000, port = 8787, minute = 60000 }) {
   if (!token || token.length < 20) throw new Error('BEDREMOTE_TOKEN is missing. Run setup.ps1 first.');
   let ext = null, n = 0;
-  const phones = new Set(), pending = new Map();
+  const phones = new Set(), pending = new Map(), codes = new Map();
+  // `shared` is the single link every phone used before phones had their own. It is off for new installs.
+  const state = { devices: [], shared: false, screen: true, tailscaleOnly: false, ...store.load() };
+  const save = () => store.save(state);
+  const keyFor = id => createHmac('sha256', token).update('phone ' + id).digest('hex');
+  function phoneFor(key) {
+    if (state.shared && same(key, token)) return { id: 'shared', name: 'Phone' };
+    const [id, mac] = String(key).split('.'), d = state.devices.find(d => d.id === id);
+    if (!d || !mac || !same(mac, keyFor(id))) return null;
+    if (Date.now() - (d.seen || d.added) > UNUSED) { drop(x => x.id === id); return null; }
+    return d;
+  }
+  function drop(test) {
+    if (test({ id: 'shared' })) state.shared = false;
+    state.devices = state.devices.filter(d => !test(d)); save();
+    for (const p of phones) if (test(p.phone)) p.close(4001, 'removed');
+  }
+  function newCode() {
+    for (const [c, end] of codes) if (end < Date.now()) codes.delete(c);
+    const c = randomBytes(16).toString('hex'); codes.set(c, Date.now() + CODE_LIFE); return c;
+  }
+  function claim(code, agent = '') {
+    const end = codes.get(code); codes.delete(code);
+    if (!end || end < Date.now()) return null;
+    const d = { id: randomBytes(8).toString('hex'), name: /iPhone/.test(agent) ? 'iPhone' : /iPad/.test(agent) ? 'iPad' : /Android/.test(agent) ? 'Android phone' : 'Phone', added: Date.now(), seen: 0 };
+    state.devices.push(d); save(); notice('paired', d.name);
+    return `/r/${d.id}.${keyFor(d.id)}/`;
+  }
+  const online = id => [...phones].some(p => p.phone.id === id);
+  const adminState = () => ({ screen: state.screen, tailscaleOnly: state.tailscaleOnly,
+    devices: [...state.devices.map(d => ({ id: d.id, name: d.name, seen: d.seen, online: online(d.id) })), ...(state.shared ? [{ id: 'shared', name: 'Old shared link', seen: 0, online: online('shared') }] : [])] });
+  function admin(action, b) {
+    if (action === 'remove') drop(b.all === true ? () => true : d => d.id === b.id);
+    if (action === 'remove' && b.all === true) codes.clear();
+    if (action === 'set') {
+      for (const k of ['screen', 'tailscaleOnly']) if (typeof b[k] === 'boolean') state[k] = b[k];
+      save();
+      for (const p of phones) { if (state.tailscaleOnly && !p.safe) p.close(4002, 'tailscale only'); else p.allow(); }
+    }
+    return adminState();
+  }
+  const entry = (from, local) => isPrivate(from) && (!state.tailscaleOnly || canWatch(from, local));
   const send = (ws, m) => ws?.readyState === 1 && ws.send(JSON.stringify(m));
   const toPhones = m => phones.forEach(p => send(p, m));
   const call = (cmd, args = {}) => new Promise(res => {
@@ -160,30 +220,46 @@ export function createServer({ token, native = startNative(), screen = startScre
 
   const server = http.createServer(async (req, res) => {
     const end = (code, body, type = 'text/plain; charset=utf-8') => {
-      res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' });
+      res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://i.ytimg.com; connect-src 'self' ws:; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" });
       res.end(body);
     };
     try {
       const from = req.socket.remoteAddress;
-      if (!isPrivate(from)) return end(403, 'Not allowed');
+      if (!entry(from, req.socket.localAddress)) return end(403, 'BedRemote only accepts phones on your own network, or only Tailscale if that was turned on at the PC.');
       const url = new URL(req.url, 'http://x');
+      const atPc = isLoopback(from) && isLocalHost(req.headers.host);
+      if (url.pathname === '/pair.js') return atPc ? end(200, fs.readFileSync(path.join(here, 'public/pair.js')), types['.js']) : end(403, 'Not allowed');
+      if (url.pathname.startsWith('/admin/')) {
+        // Only this PC's own pairing page: other websites open in the browser fail the Origin check.
+        if (!atPc || req.method !== 'POST' || req.headers.origin !== 'http://' + req.headers.host) return end(403, 'Not allowed');
+        let body = ''; for await (const d of req) if ((body += d).length > 2000) return end(413, 'Too long');
+        return end(200, JSON.stringify(admin(url.pathname.slice(7), parse(body))), 'application/json');
+      }
+      if (url.pathname === '/claim.js') return end(200, fs.readFileSync(path.join(here, 'public/claim.js')), types['.js']);
+      const code = url.pathname.match(/^\/p\/([0-9a-f]{32})$/)?.[1];
+      if (code) {
+        if (req.method !== 'POST') return end(200, fs.readFileSync(path.join(here, 'public/claim.html')), types['.html']);
+        const link = claim(code, req.headers['user-agent']);
+        return link ? end(200, JSON.stringify({ url: link }), 'application/json') : end(410, 'Used or expired');
+      }
       if (url.pathname === '/' || url.pathname === '/pair') {
         // The Host check stops a website from reading this page through DNS tricks.
         if (!isLoopback(from) || !isLocalHost(req.headers.host)) return end(403, 'Open this on the PC, at http://localhost:' + port + '/pair');
-        const codes = await Promise.all(addresses().map(async a => {
-          const svg = await QRCode.toString(`http://${a.address}:${port}/r/${token}/`, { type: 'svg', margin: 2 });
+        const code = newCode(), pictures = await Promise.all(addresses().filter(a => !state.tailscaleOnly || /tailscale/i.test(a.name)).map(async a => {
+          const svg = await QRCode.toString(`http://${a.address}:${port}/p/${code}`, { type: 'svg', margin: 2 });
           return `<figure>${svg}<figcaption>${a.name} (${a.address})</figcaption></figure>`;
         }));
         const html = fs.readFileSync(path.join(here, 'public/pair.html'), 'utf8')
-          .replace('{{CODES}}', codes.join('') || '<p>No Wi-Fi or Tailscale address found. Connect the PC and refresh.</p>')
+          .replace('{{CODES}}', pictures.join('') || '<p>No Wi-Fi or Tailscale address found. Connect the PC and refresh.</p>')
           .replace('{{EXT}}', ext ? 'Brave extension connected' : 'Brave extension not connected yet').replace('{{OK}}', ext ? 'ok' : 'no');
         return end(200, html, types['.html']);
       }
       const m = url.pathname.match(/^\/r\/([^/]+)\/([\w.-]*)$/);
-      if (!m || !same(m[1], token)) return end(404, 'Not found');
+      if (!m || !phoneFor(m[1])) return end(404, 'Not found');
       const name = m[2] || 'index.html';
       const file = path.join(here, 'public', path.basename(name));
-      if (name === 'pair.html' || !fs.existsSync(file)) return end(404, 'Not found');
+      if (/^(pair|claim)\./.test(name) || !fs.existsSync(file)) return end(404, 'Not found');
       end(200, fs.readFileSync(file), types[path.extname(file)]);
     } catch (e) { console.error(e); if (!res.headersSent) end(500, 'Error'); }
   });
@@ -193,13 +269,13 @@ export function createServer({ token, native = startNative(), screen = startScre
     const from = req.socket.remoteAddress;
     const isExt = req.url === '/ext' && isLoopback(from) && req.headers.origin === EXT_ORIGIN;
     const m = req.url.match(/^\/r\/([^/]+)\/ws$/);
-    const isPhone = !!m && isPrivate(from) && same(m[1], token);
-    if (!isExt && !isPhone) { sock.write('HTTP/1.1 403 Forbidden\r\n\r\n'); return sock.destroy(); }
+    const phone = m && entry(from, req.socket.localAddress) && phoneFor(m[1]);
+    if (!isExt && !phone) { sock.write('HTTP/1.1 403 Forbidden\r\n\r\n'); return sock.destroy(); }
     wss.handleUpgrade(req, sock, head, ws => {
       ws.alive = true;
       ws.on('pong', () => { ws.alive = true; });
       ws.on('error', () => {});
-      isExt ? onExt(ws) : onPhone(ws, canWatch(from, req.socket.localAddress));
+      isExt ? onExt(ws) : onPhone(ws, phone, canWatch(from, req.socket.localAddress));
     });
   });
   const beat = setInterval(() => wss.clients.forEach(ws => {
@@ -223,25 +299,32 @@ export function createServer({ token, native = startNative(), screen = startScre
     ws.on('close', () => { if (ext === ws) { ext = last = null; toPhones({ ext: false }); } });
   }
 
-  function onPhone(ws, mayWatch) {
-    let live = null;
-    const stopLive = () => { const l = live; live = null; l?.stop(); };
+  function onPhone(ws, phone, safe) {
+    Object.assign(ws, { phone, safe });
+    if (phone.id !== 'shared') { phone.seen = Date.now(); save(); }
+    let live = null, note = null, touched = Date.now(), idleTimer;
+    const stopLive = why => { const l = live; live = null; clearInterval(idleTimer); note?.stop(); note = null; l?.stop(); if (l && why) send(ws, { screenOff: why }); };
+    const mayWatch = () => safe && state.screen;
+    ws.allow = () => { if (!mayWatch()) stopLive('pc'); send(ws, { safe, mayWatch: mayWatch() }); };
     function watch(m) {
       if (m.on === false) return stopLive();
-      if (!mayWatch) return;
+      if (!mayWatch()) return;
       if (!live) {
+        // Pressing Stop on the PC turns viewing off for every phone until it is allowed again on the pairing page.
+        note = notice('view', phone.name, pressed => { if (pressed) return admin('set', { screen: false }); stopLive(); send(ws, { screenStopped: true }); });
+        touched = Date.now(); idleTimer = setInterval(() => Date.now() - touched > idle && stopLive('idle'), Math.min(30000, idle / 4));
         const l = live = screen(frame => {
           if (live !== l || ws.readyState !== 1) return;
           // A pointer-only update is dropped on a slow link; the next one replaces it.
           if (frame.length > 4 + frame.readUInt32LE(0) || ws.bufferedAmount < 100000) ws.send(frame);
-        }, () => { if (live === l) { live = null; send(ws, { screenStopped: true }); } });
+        }, () => { if (live === l) { stopLive(); send(ws, { screenStopped: true }); } });
       }
       if (m.next) return live.send('N');
       const v = [m.x, m.y, m.w].map(Number);
       if (v.every(n => n >= 0 && n <= 1) && v[2] >= 0.05) live.send(`V ${v.map(n => n.toFixed(5)).join(' ')} ${Math.max(200, Math.min(1600, num(m.px, 1600)))}`);
     }
     phones.add(ws);
-    send(ws, { ext: !!ext, sleep: bedState(), mayWatch });
+    send(ws, { ext: !!ext, sleep: bedState(), safe, mayWatch: mayWatch() });
     watchers();
     const num = (v, max) => Math.max(-max, Math.min(max, Math.round(Number(v) || 0)));
     let held = false;
@@ -249,6 +332,7 @@ export function createServer({ token, native = startNative(), screen = startScre
     ws.on('message', d => {
       const m = parse(d);
       if (m.op === 'down' || m.op === 'up') return hold(m.op === 'down');
+      if (!m.next) touched = Date.now();
       if (m.op === 'screen') return watch(m);
       if (m.op === 'move') return native.send({ op: 'move', x: num(m.x, 2000), y: num(m.y, 2000) });
       if (m.op === 'scroll') return native.send({ op: 'scroll', d: num(m.d, 2400) });

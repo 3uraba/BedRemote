@@ -2,3 +2,5 @@ node_modules/
 *.log
 .test-profile*/
 refs/
+devices.json
+devices.json.new

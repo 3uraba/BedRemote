@@ -1,7 +1,13 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><title>Pair your phone</title>
-<style>body{background:#14110f;color:#f1e8e0;font:18px/1.5 system-ui,sans-serif;max-width:720px;margin:48px auto;padding:0 24px}h1{font-size:32px}#c{display:flex;flex-wrap:wrap;gap:24px;margin:24px 0}figure{margin:0;width:280px}figure svg{width:100%;border-radius:16px;display:block}figcaption{color:#ab9d92;margin-top:8px}.ok{color:#ffb35c}.no{color:#ab9d92}</style>
-<h1>Pair your phone</h1>
-<p>Scan this with your phone's camera while it is on the same Wi-Fi, then add the page to your home screen.</p>
-<div id="c">{{CODES}}</div>
+<!doctype html><html lang="en"><meta charset="utf-8"><title>BedRemote on this PC</title>
+<style>body{background:#0e0c0b;color:#f4ede6;font:17px/1.5 system-ui,sans-serif;max-width:720px;margin:48px auto;padding:0 24px}h1{font-size:28px;margin:0 0 8px}h2{font-size:20px;margin:40px 0 8px}p{margin:8px 0}small,.dim{color:#a89d94;font-size:14px}#codes{display:flex;flex-wrap:wrap;gap:24px;margin:24px 0}figure{margin:0;width:240px}figure svg{width:100%;border-radius:16px;display:block}figcaption{margin-top:8px}.ok{color:#ffb35c}.row{display:flex;align-items:center;gap:16px;padding:12px 0;border-top:1px solid #ffffff1a}.row>:first-child{flex:1}button{font:inherit;font-size:15px;color:#ffb35c;background:none;border:1px solid #ffffff33;border-radius:12px;padding:8px 16px;cursor:pointer}input{width:20px;height:20px;accent-color:#ffb35c}label.row{cursor:pointer}</style>
+<h1>Pair a phone</h1>
+<p>Scan a code with the phone's camera, then add the page to its home screen. <b>Tailscale</b> is encrypted and works anywhere. <b>Wi-Fi</b> only works at home and isn't encrypted.</p>
+<div id="codes">{{CODES}}</div>
+<p class="dim">Each code pairs one phone and stops working after 5 minutes. This page makes a new one by itself.</p>
 <p class="{{OK}}">{{EXT}}</p>
-<p>Anyone with this code can control this PC's mouse, keyboard and YouTube, so don't share it.</p></html>
+<h2>Paired phones</h2><div id="phones"></div>
+<h2>Safety</h2>
+<label class="row"><span>Allow phones to view this screen<br><small>Only over Tailscale, with a note on this screen while it happens.</small></span><input type="checkbox" id="screen"></label>
+<label class="row"><span>Only accept Tailscale<br><small>Everything is encrypted, at home too. Phones paired over Wi-Fi stop working until they use the Tailscale code.</small></span><input type="checkbox" id="tailscaleOnly"></label>
+<div class="row"><span>Remove every phone<br><small>For a lost phone. Each one has to be paired again.</small></span><button id="all">Remove all</button></div>
+<script src="pair.js"></script></html>

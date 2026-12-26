@@ -7,8 +7,9 @@ import { createServer, isPrivate, canWatch } from '../server.js';
 
 const token = 'x'.repeat(48), id = fs.readFileSync(new URL('../extension-id.txt', import.meta.url), 'utf8').trim();
 const sent = [];
+const store = (s = { shared: true }) => ({ now: s, load() { return this.now; }, save(n) { this.now = JSON.parse(JSON.stringify(n)); } }), notice = () => ({ stop() {} });
 const native = { send: m => sent.push(m), ask: async () => true };
-const server = createServer({ token, native });
+const server = createServer({ token, native, store: store(), notice });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 const port = server.address().port;
 test.after(() => { server.close(); server.closeAllConnections(); });
@@ -28,7 +29,7 @@ test('the live screen is only for Tailscale', () => {
 });
 test('the live screen starts, checks what it is asked for, and stops with the phone', async t => {
   const told = []; let give, stops = 0;
-  const s = createServer({ token, native, screen: onFrame => { give = onFrame; return { send: l => told.push(l), stop: () => stops++ }; } });
+  const s = createServer({ token, native, store: store(), notice, screen: onFrame => { give = onFrame; return { send: l => told.push(l), stop: () => stops++ }; } });
   await new Promise(r => s.listen(0, '127.0.0.1', r)); t.after(() => { s.close(); s.closeAllConnections(); });
   const p = new WebSocket(`ws://127.0.0.1:${s.address().port}/r/${token}/ws`), got = [], say = m => p.send(JSON.stringify(m));
   p.on('message', (d, bin) => bin && got.push(d)); await new Promise(r => p.on('open', r));
@@ -83,7 +84,7 @@ test('commands reach the extension and answers come back to the right phone', as
 
 // The sleep timer, with a "minute" of 300 ms and a stand-in browser that remembers what it was told.
 async function bedroom(t) {
-  const did = [], s = createServer({ token, minute: 300, native: { send: m => did.push(m.op), ask: async () => true } });
+  const did = [], s = createServer({ token, store: store(), notice, minute: 300, native: { send: m => did.push(m.op), ask: async () => true } });
   await new Promise(r => s.listen(0, '127.0.0.1', r));
   const join = (path, origin) => new Promise(r => { const w = new WebSocket(`ws://127.0.0.1:${s.address().port}${path}`, { origin }); w.log = []; w.on('message', d => w.log.push(JSON.parse(d))); w.on('open', () => r(w)); });
   t.after(() => { s.close(); s.closeAllConnections(); });
@@ -120,4 +121,63 @@ test('"this video" stops before the next one, allows for speed and ignores adver
   await until(() => b.phone.log.some(m => /live/.test(m.error)));
   for (const a of [{ minutes: 0, then: 'pause' }, { minutes: 'x', then: 'pause' }, { minutes: 5, then: 'format' }]) b.sleep(a);
   await until(() => b.phone.log.filter(m => m.error).length === 4);
+});
+
+// Pairing and the safety controls, seen from an attacker's side as well.
+async function house(t, extra = {}) {
+  const st = store({}), notes = [], live = [];
+  const s = createServer({ token, native, store: st, screen: () => { live.push('on'); return { send() {}, stop: () => live.push('off') }; },
+    notice: (mode, who, stop) => { notes.push({ mode, who, stop }); return { stop: () => notes.push('gone') }; }, ...extra });
+  await new Promise(r => s.listen(0, '127.0.0.1', r)); t.after(() => { s.close(); s.closeAllConnections(); });
+  const port = s.address().port, me = `http://localhost:${port}`;
+  const ask = (path, method = 'GET', headers = {}, body) => new Promise((r, no) => { const q = http.request({ port, host: '127.0.0.1', path, method, headers }, res => { let b = ''; res.on('data', d => b += d); res.on('end', () => r({ code: res.statusCode, body: b, headers: res.headers })); }); q.on('error', no); q.end(body); });
+  const admin = async (a, b = {}) => JSON.parse((await ask('/admin/' + a, 'POST', { Host: `localhost:${port}`, Origin: me }, JSON.stringify(b))).body);
+  const join = path => new Promise(r => { const w = new WebSocket(`ws://127.0.0.1:${port}${path}ws`); w.log = []; w.on('message', d => w.log.push(JSON.parse(d))); w.on('close', c => w.closed = c); w.on('open', () => r(w)); w.on('error', () => r(null)); });
+  const code = async () => { const seen = []; const old = (await import('qrcode')).default, real = old.toString; old.toString = async x => { seen.push(x); return '<svg/>'; }; try { await ask('/pair', 'GET', { Host: `localhost:${port}` }); } finally { old.toString = real; } return new URL(seen[0]).pathname; };
+  const pair = async (agent = 'iPhone') => JSON.parse((await ask(await code(), 'POST', { 'User-Agent': agent })).body).url;
+  return { st, notes, live, ask, admin, join, code, pair, port, me };
+}
+test('each code pairs one phone, once, and a link preview does not use it up', async t => {
+  const h = await house(t), c = await h.code();
+  assert.equal((await h.ask(c)).code, 200); // a preview only looks
+  const r = await h.ask(c, 'POST', { 'User-Agent': 'Mozilla (iPhone)' }); assert.equal(r.code, 200);
+  assert.equal((await h.ask(c, 'POST')).code, 410); assert.equal((await h.ask('/p/' + '0'.repeat(32), 'POST')).code, 410);
+  assert.deepEqual([h.notes[0].mode, h.notes[0].who], ['paired', 'iPhone']);
+  const link = JSON.parse(r.body).url; assert.equal((await h.ask(link)).code, 200);
+  assert.ok(!link.includes(token)); assert.ok(!JSON.stringify(h.st.now).includes(link.split('.')[1].slice(0, -1)), 'the saved list must not hold keys');
+});
+test('old shared link, forged keys and another phone\'s key are refused', async t => {
+  const h = await house(t), a = await h.pair(), b = await h.pair(), [ida, mac] = a.slice(3, -1).split('.'), idb = b.slice(3, -1).split('.')[0];
+  for (const k of [token, ida, ida + '.', ida + '.' + '0'.repeat(64), idb + '.' + mac, 'x.' + mac, '__proto__.' + mac]) { assert.equal((await h.ask(`/r/${k}/`)).code, 404, k.slice(0, 20)); assert.equal(await h.join(`/r/${k}/`), null); }
+});
+test('removing a phone cuts it off at once and leaves the others', async t => {
+  const h = await house(t), a = await h.pair(), b = await h.pair('Android'), wa = await h.join(a), wb = await h.join(b);
+  await h.admin('remove', { id: a.slice(3).split('.')[0] }); await until(() => wa.closed === 4001);
+  assert.equal(await h.join(a), null); assert.equal(wb.closed, undefined);
+  await h.admin('remove', { all: true }); await until(() => wb.closed === 4001); assert.equal(await h.join(b), null);
+});
+test('a phone unused for 90 days has to pair again', async t => {
+  const h = await house(t), a = await h.pair(); (await h.join(a)).close();
+  const real = Date.now; Date.now = () => real() + 91 * 86400000;
+  try { assert.equal((await h.ask(a)).code, 404); } finally { Date.now = real; }
+});
+test('only the PC\'s own page can change settings', async t => {
+  const h = await house(t), Host = `localhost:${h.port}`, body = '{"tailscaleOnly":true}';
+  for (const [headers, method] of [[{ Host, Origin: 'https://evil.example' }, 'POST'], [{ Host }, 'POST'], [{ Host: 'evil.example', Origin: 'http://evil.example' }, 'POST'], [{ Host, Origin: h.me }, 'GET']]) assert.equal((await h.ask('/admin/set', method, headers, method === 'POST' ? body : undefined)).code, 403);
+  assert.equal((await h.admin('state')).tailscaleOnly, false);
+  assert.equal((await h.ask('/admin/set', 'POST', { Host, Origin: h.me }, 'x'.repeat(5000))).code, 413);
+  assert.match((await h.ask('/pair', 'GET', { Host })).headers['content-security-policy'], /default-src 'none'/);
+});
+test('the PC shows who is watching, and Stop ends it for everyone until allowed again', async t => {
+  const h = await house(t), w = await h.join(await h.pair()), say = m => w.send(JSON.stringify(m)), look = { op: 'screen', x: 0, y: 0, w: 1, px: 800 };
+  say(look); await until(() => h.live.length === 1); const n = h.notes.find(n => n.mode === 'view'); assert.equal(n.who, 'iPhone');
+  n.stop(true); await until(() => w.log.some(m => m.screenOff === 'pc')); assert.deepEqual(h.live, ['on', 'off']);
+  say(look); await new Promise(r => setTimeout(r, 60)); assert.equal(h.live.length, 2);
+  await h.admin('set', { screen: true }); say(look); await until(() => h.live.length === 3);
+  h.notes.filter(n => n.mode === 'view').at(-1).stop(false); await until(() => h.live.length === 4); assert.equal((await h.admin('state')).screen, true); // the note crashed
+});
+test('the live screen stops when nobody touches the phone', async t => {
+  const h = await house(t, { idle: 120 }), w = await h.join(await h.pair());
+  w.send(JSON.stringify({ op: 'screen', x: 0, y: 0, w: 1, px: 800 })); const keep = setInterval(() => w.send('{"op":"screen","next":true}'), 20);
+  await until(() => w.log.some(m => m.screenOff === 'idle')); clearInterval(keep); assert.deepEqual(h.live, ['on', 'off']);
 });

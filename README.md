@@ -50,7 +50,15 @@ To see the code again, open `http://localhost:8787/pair` on the PC.
 
 ## Privacy and security
 
-Anyone with the pairing code can control the PC's mouse and keyboard, which means they can do anything you could do sitting at it. Over Tailscale they could also see its screen. Treat it like a password. It is kept in the `BEDREMOTE_TOKEN` user environment variable. The server only answers private and Tailscale addresses. The connection is plain HTTP, so someone on the same network could read what you type: only use it on a network you trust, and don't type passwords with it. Tailscale encrypts everything, and the live screen is refused on any other connection. The screen is only captured while a phone is showing it, and is never saved. Nothing is sent to any server other than YouTube's.
+A paired phone can do anything you could do sitting at the PC, so BedRemote is careful about who gets in:
+
+- **Every phone has its own key.** A pairing code works once, for 5 minutes, and only shows on the PC. See and remove phones at `http://localhost:8787/pair`. A phone unused for 90 days has to pair again.
+- **The PC tells you.** A note appears when a phone is paired, and stays on screen while one is viewing it. Its Stop button turns viewing off until you allow it again on that page.
+- **The live screen is Tailscale only.** It is captured only while a phone is showing it, is never saved, and stops after 30 minutes without a touch.
+- **Only nearby or your own devices.** The server answers private and Tailscale addresses, and nothing is sent to any server other than YouTube's.
+- **Tailscale only, if you want it.** Plain Wi-Fi isn't encrypted: someone on the same network could read what you type, or copy the phone's key. The phone says so in the typing box. Use the Tailscale code, and turn on "Only accept Tailscale" to refuse everything else.
+
+What it can't protect against: someone holding your unlocked phone, or harmful software already on the PC. If a phone is lost, press Remove on that page, or run `setup.cmd -NewCode` to unpair everything. The main key is kept in the `BEDREMOTE_TOKEN` user environment variable, and `devices.json` holds only names and dates.
 
 ## How it works
 
@@ -58,7 +66,7 @@ The phone page talks to `server.js`, which passes commands to the browser extens
 
 ## Tests
 
-`npm test` runs the quick checks. `node test/phone.mjs` drives the phone page in a hidden browser. `node test/typing.mjs` types and clicks in a small window of its own, and `node test/screen.mjs` captures one. `node test/live.mjs` opens a throwaway Brave window and tries everything on real YouTube. It leaves your own browser and a running BedRemote alone.
+`npm test` runs the quick checks. `node test/phone.mjs` drives the phone page in a hidden browser. `node test/typing.mjs` types and clicks in a small window of its own, and `node test/screen.mjs` captures one. `node test/pair.mjs` pairs a pretend phone, and `node test/notice.mjs` shows the PC's note. `node test/live.mjs` opens a throwaway Brave window and tries everything on real YouTube. It leaves your own browser and a running BedRemote alone.
 
 ## Licence
 

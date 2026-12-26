@@ -14,7 +14,7 @@ phone page <-WebSocket-> server.js <-WebSocket-> Brave extension -> YouTube tab
 
 - Fullscreen and sound need a real key press. The extension "arms" an action, native.ps1 focuses the window and presses F24, and the page runs the armed action.
 - Lists come from YouTube's own pages, fetched inside the YouTube tab, so they are the user's own.
-- Access: private and Tailscale addresses only, plus a secret in the phone's link. The secret lives in the BEDREMOTE_TOKEN user environment variable. /pair (the QR code) opens on this PC only. The extension socket accepts only this extension's fixed ID, from this PC.
+- Access: private and Tailscale addresses only. A one-time code (5 minutes, claimed by POST so link previews don't use it up) gives each phone the key `id.HMAC(BEDREMOTE_TOKEN, id)`, so devices.json needs no secrets and removing an id ends that key. `shared` in devices.json keeps the old single link alive on PCs set up before this; new installs don't have it. /pair and /admin answer this PC only, and /admin also checks Origin. The extension socket accepts only this extension's fixed ID, from this PC.
 
 ## Live screen
 screen.ps1 copies the main screen with GDI and sends JPEGs to one phone. Pictures are sent only when something changed and only when the phone has asked for the next (two at a time), so a slow link gets fewer pictures instead of a growing delay. The phone draws the pointer itself from its position. When zoomed, only that part is captured, at full sharpness.

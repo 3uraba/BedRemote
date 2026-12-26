@@ -8,7 +8,7 @@ import { createServer } from '../server.js';
 const exe = process.env.TEST_BROWSER || 'C:/Program Files (x86)/BraveSoftware/Brave-Browser/Application/brave.exe';
 const out = process.argv[2], token = 't'.repeat(48), sent = [], cmds = [];
 let frames = null; const screenLog = []; // stands in for screen.ps1
-const server = createServer({ token, screen: onFrame => { frames = onFrame; screenLog.push('start'); return { send: l => screenLog.push(l), stop: () => { frames = null; screenLog.push('stop'); } }; }, native: { send: m => sent.push(m), ask: async () => true } });
+const server = createServer({ token, store: { load: () => ({ shared: true }), save() {} }, notice: () => ({ stop() {} }), screen: onFrame => { frames = onFrame; screenLog.push('start'); return { send: l => screenLog.push(l), stop: () => { frames = null; screenLog.push('stop'); } }; }, native: { send: m => sent.push(m), ask: async () => true } });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 const port = server.address().port;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -138,6 +138,7 @@ try {
   await tap('#watch'); show('it turns off', await until(async () => screenLog.at(-1) === 'stop' && await js(`document.querySelector('#view').hidden`)));
   await sleep(300);
   await tap('[data-tab=home]'); show('home works after the trackpad', await until(() => js(`document.querySelectorAll('.card').length===5 && !document.querySelector('#scroll').hidden`)));
+  show('an unencrypted connection would say so', await js(`(()=>{const real=ws.onmessage;real({data:JSON.stringify({safe:false,mayWatch:false})});const p=document.querySelector('#type').placeholder;real({data:JSON.stringify({safe:true,mayWatch:true})});return /not encrypted/.test(p)&&!/not encrypted/.test(document.querySelector('#type').placeholder)})()`));
   await size(360, 600); await tap('#open'); await until(open); await sleep(400); await shot('small');
   show('icon buttons all have names', await js(`[...document.querySelectorAll('button')].every(b=>b.textContent.trim()||b.getAttribute('aria-label'))`));
   show('player fits a small phone', await js(`(()=>{const p=document.querySelector('#player');return document.querySelector('#close').getBoundingClientRect().top>=0&&document.querySelector('.extras').getBoundingClientRect().bottom<=600&&document.documentElement.scrollWidth<=360&&document.querySelector('#art').offsetHeight>=100})()`));

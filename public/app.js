@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-let ws, seq = 0, ext = null, status = null, tab = 'home', query = '', next = null, view = 0, toastTimer, bed = null, upFor = null;
+let ws, seq = 0, ext = null, status = null, tab = 'home', query = '', next = null, view = 0, toastTimer, bed = null, upFor = null, gone = 0;
 const waiting = new Map(), holding = {};
 
 const raw = m => ws?.readyState === 1 && (ws.send(JSON.stringify(m)), true);
@@ -18,13 +18,14 @@ function toast(text) {
 function note(text) { $('note').textContent = text || ''; $('note').hidden = !text; }
 
 function connect() {
-  if (ws && ws.readyState <= 1) return;
+  if (gone || ws && ws.readyState <= 1) return;
   const s = ws = new WebSocket(new URL('ws', location.href).href.replace(/^http/, 'ws'));
   s.binaryType = 'arraybuffer';
   s.onmessage = e => {
     if (typeof e.data !== 'string') return onFrame(e.data);
     const m = JSON.parse(e.data);
-    if ('mayWatch' in m) { mayWatch = m.mayWatch; drawWatch(); }
+    if ('mayWatch' in m) { mayWatch = m.mayWatch; safe = m.safe; $('type').placeholder = safe ? 'Type on the PC' : 'Type on the PC (not encrypted)'; drawWatch(); }
+    if (m.screenOff) { watching = false; localStorage.watch = ''; drawWatch(); toast(m.screenOff === 'idle' ? 'The live screen stopped after 30 minutes without a touch.' : 'The live screen was stopped on the PC.'); }
     if (m.screenStopped && streaming) { streaming = false; setTimeout(drawWatch, 2000); }
     if ('ext' in m) {
       const was = ext; ext = m.ext;
@@ -35,12 +36,15 @@ function connect() {
     if ('status' in m) { status = m.status; draw(); }
     if (m.id) { const w = waiting.get(m.id); waiting.delete(m.id); if (w) m.error ? w.rej(new Error(m.error)) : w.res(m.result); }
   };
-  s.onclose = () => {
+  s.onclose = e => {
     if (ws !== s) return;
+    if (e.code === 4001 || e.code === 4002) gone = e.code;
     waiting.forEach(w => w.rej(new Error('Lost the PC. Reconnecting…'))); waiting.clear();
     ext = null; status = null; draw(); drawWatch();
     if (!$('list').children.length) note('Looking for your PC…');
-    setTimeout(connect, 1500);
+    if (!gone) return setTimeout(connect, 1500);
+    go('home'); const why = gone === 4001 ? 'This phone was removed on the PC. To use it again, scan a new code at localhost:8787/pair.' : 'The PC now only accepts Tailscale. Scan the Tailscale code at localhost:8787/pair.';
+    setTimeout(() => { $('list').replaceChildren(); note(why); }, 50);
   };
 }
 document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && connect());
@@ -231,7 +235,7 @@ slider('volume', (v, due) => due && ask('volume', { to: v }).catch(() => {}), v 
 
 // Live screen. `lens` is the part being looked at, as fractions of the PC's screen; x, y, w (height uses the same scale).
 const pic = $('pic'), ink = pic.getContext('2d');
-let mayWatch = false, watching = localStorage.watch === '1', streaming = false, lens = { x: 0, y: 0, w: 1 };
+let mayWatch = false, safe = false, watching = localStorage.watch === '1', streaming = false, lens = { x: 0, y: 0, w: 1 };
 let whole = null, part = null, pointer = null, lastPad = 0, frameNo = 0, shown = 0, asked = 0, askTimer;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 function look(x, y, w) {
@@ -294,6 +298,7 @@ function drawWatch() {
 }
 $('watch').onpointerdown = e => e.preventDefault();
 $('watch').onclick = () => {
+  if (safe && !mayWatch) return toast('Viewing is turned off on the PC. Allow it at localhost:8787/pair.');
   if (!mayWatch) return toast('The live screen only works over Tailscale. On the PC, open localhost:8787/pair and scan the Tailscale code.');
   watching = !watching; localStorage.watch = watching ? '1' : ''; drawWatch();
 };

@@ -11,6 +11,7 @@ function Stop-BedRemote {
   }
 }
 Stop-BedRemote
+if ($NewCode -or $Remove) { $list = Join-Path $PSScriptRoot 'devices.json'; if (Test-Path $list) { Remove-Item $list } }
 if ($Remove) {
   if (Test-Path $link) { Remove-Item $link }
   [Environment]::SetEnvironmentVariable('BEDREMOTE_TOKEN', $null, 'User')
