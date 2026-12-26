@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
 import WebSocket from 'ws';
-import { createServer, isPrivate } from '../server.js';
+import { createServer, isPrivate, canWatch } from '../server.js';
 
 const token = 'x'.repeat(48), id = fs.readFileSync(new URL('../extension-id.txt', import.meta.url), 'utf8').trim();
 const sent = [];
@@ -20,6 +20,23 @@ const until = async f => { for (let i = 0; i < 100; i++) { const v = f(); if (v)
 test('only home and Tailscale addresses are allowed', () => {
   for (const a of ['127.0.0.1', '::1', '::ffff:192.168.1.5', '10.0.0.2', '172.20.1.1', '100.100.1.1']) assert.ok(isPrivate(a), a);
   for (const a of ['8.8.8.8', '172.32.0.1', '100.128.0.1', '192.169.0.1', '2a00::1', '', undefined]) assert.ok(!isPrivate(a), a);
+});
+test('the live screen is only for Tailscale', () => {
+  const net = { 'Wi-Fi': [{ address: '192.168.1.2' }], Tailscale: [{ address: '100.90.1.1' }], Odd: [{ address: '100.80.1.1' }] };
+  assert.ok(canWatch('::ffff:100.100.2.2', '::ffff:100.90.1.1', net)); assert.ok(canWatch('127.0.0.1', '127.0.0.1', net));
+  for (const [a, b] of [['192.168.1.5', '192.168.1.2'], ['100.100.2.2', '192.168.1.2'], ['100.100.2.2', '100.80.1.1'], ['192.168.1.5', '100.90.1.1']]) assert.ok(!canWatch(a, b, net), a + ' ' + b);
+});
+test('the live screen starts, checks what it is asked for, and stops with the phone', async t => {
+  const told = []; let give, stops = 0;
+  const s = createServer({ token, native, screen: onFrame => { give = onFrame; return { send: l => told.push(l), stop: () => stops++ }; } });
+  await new Promise(r => s.listen(0, '127.0.0.1', r)); t.after(() => { s.close(); s.closeAllConnections(); });
+  const p = new WebSocket(`ws://127.0.0.1:${s.address().port}/r/${token}/ws`), got = [], say = m => p.send(JSON.stringify(m));
+  p.on('message', (d, bin) => bin && got.push(d)); await new Promise(r => p.on('open', r));
+  say({ op: 'screen', x: 0, y: 0, w: 1, px: 99999 }); await until(() => told.length);
+  give(Buffer.from([2, 0, 0, 0, 123, 125, 9])); await until(() => got.length); assert.equal(got[0].length, 7);
+  for (const m of [{ x: '0\nN', y: 0, w: 1 }, { x: 0, y: 0, w: 0 }, { x: -1, y: 0, w: 1 }, { next: true }]) say({ op: 'screen', ...m });
+  await until(() => told.length === 2); assert.deepEqual(told, ['V 0.00000 0.00000 1.00000 1600', 'N']);
+  p.close(); await until(() => stops === 1);
 });
 test('a missing or short token is refused', () => { assert.throws(() => createServer({ token: '', native })); assert.throws(() => createServer({ token: 'abc', native })); });
 test('pages need the token, and files stay inside public', async () => {

@@ -36,6 +36,34 @@ export function addresses() {
   return out;
 }
 
+// The live screen is only sent over Tailscale, which encrypts it, or to this PC itself.
+export function canWatch(remote, local, interfaces = os.networkInterfaces()) {
+  if (isLoopback(remote)) return true;
+  const tail = a => { const [x, y] = plain(a).split('.').map(Number); return x === 100 && y >= 64 && y <= 127; };
+  return tail(remote) && Object.entries(interfaces).some(([name, list]) => /tailscale/i.test(name) && list.some(i => i.address === plain(local)));
+}
+
+// One capture process per watching phone. It ends when the phone stops looking.
+function startScreen(onFrame, onEnd) {
+  const proc = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(here, 'screen.ps1')], { windowsHide: true });
+  let parts = [], size = 0;
+  proc.stdout.on('data', d => {
+    parts.push(d); size += d.length;
+    while (size >= 4) {
+      if (parts[0].length < 4) parts = [Buffer.concat(parts)];
+      const need = 4 + parts[0].readUInt32LE(0);
+      if (size < need) break;
+      const all = parts.length > 1 ? Buffer.concat(parts) : parts[0];
+      onFrame(all.subarray(4, need));
+      parts = all.length > need ? [all.subarray(need)] : []; size = all.length - need;
+    }
+  });
+  proc.stderr.on('data', d => console.error('screen:', String(d).trim()));
+  proc.stdin.on('error', () => {});
+  proc.on('error', onEnd); proc.on('exit', onEnd);
+  return { send: line => proc.stdin.write(line + '\n'), stop: () => proc.kill() };
+}
+
 function startNative() {
   let proc, n = 0;
   const waiting = new Map();
@@ -68,7 +96,7 @@ function startNative() {
 }
 
 // `minute` is only ever changed by the tests.
-export function createServer({ token, native = startNative(), port = 8787, minute = 60000 }) {
+export function createServer({ token, native = startNative(), screen = startScreen, port = 8787, minute = 60000 }) {
   if (!token || token.length < 20) throw new Error('BEDREMOTE_TOKEN is missing. Run setup.ps1 first.');
   let ext = null, n = 0;
   const phones = new Set(), pending = new Map();
@@ -171,7 +199,7 @@ export function createServer({ token, native = startNative(), port = 8787, minut
       ws.alive = true;
       ws.on('pong', () => { ws.alive = true; });
       ws.on('error', () => {});
-      (isExt ? onExt : onPhone)(ws);
+      isExt ? onExt(ws) : onPhone(ws, canWatch(from, req.socket.localAddress));
     });
   });
   const beat = setInterval(() => wss.clients.forEach(ws => {
@@ -195,9 +223,25 @@ export function createServer({ token, native = startNative(), port = 8787, minut
     ws.on('close', () => { if (ext === ws) { ext = last = null; toPhones({ ext: false }); } });
   }
 
-  function onPhone(ws) {
+  function onPhone(ws, mayWatch) {
+    let live = null;
+    const stopLive = () => { const l = live; live = null; l?.stop(); };
+    function watch(m) {
+      if (m.on === false) return stopLive();
+      if (!mayWatch) return;
+      if (!live) {
+        const l = live = screen(frame => {
+          if (live !== l || ws.readyState !== 1) return;
+          // A pointer-only update is dropped on a slow link; the next one replaces it.
+          if (frame.length > 4 + frame.readUInt32LE(0) || ws.bufferedAmount < 100000) ws.send(frame);
+        }, () => { if (live === l) { live = null; send(ws, { screenStopped: true }); } });
+      }
+      if (m.next) return live.send('N');
+      const v = [m.x, m.y, m.w].map(Number);
+      if (v.every(n => n >= 0 && n <= 1) && v[2] >= 0.05) live.send(`V ${v.map(n => n.toFixed(5)).join(' ')} ${Math.max(200, Math.min(1600, num(m.px, 1600)))}`);
+    }
     phones.add(ws);
-    send(ws, { ext: !!ext, sleep: bedState() });
+    send(ws, { ext: !!ext, sleep: bedState(), mayWatch });
     watchers();
     const num = (v, max) => Math.max(-max, Math.min(max, Math.round(Number(v) || 0)));
     let held = false;
@@ -205,6 +249,8 @@ export function createServer({ token, native = startNative(), port = 8787, minut
     ws.on('message', d => {
       const m = parse(d);
       if (m.op === 'down' || m.op === 'up') return hold(m.op === 'down');
+      if (m.op === 'screen') return watch(m);
+      if (m.op === 'tap') return m.x >= 0 && m.x <= 1 && m.y >= 0 && m.y <= 1 && native.send({ op: 'tap', x: Number(m.x), y: Number(m.y) });
       if (m.op === 'move') return native.send({ op: 'move', x: num(m.x, 2000), y: num(m.y, 2000) });
       if (m.op === 'scroll') return native.send({ op: 'scroll', d: num(m.d, 2400) });
       if (m.op === 'click') return native.send({ op: 'click', right: !!m.right });
@@ -223,7 +269,7 @@ export function createServer({ token, native = startNative(), port = 8787, minut
       if (m.cmd === 'volume' && bed?.base != null) bed.base = num(m.args?.to, 100);
       call(m.cmd, m.args ?? {}).then(r => send(ws, { id: m.id, result: r.result, error: r.error }));
     });
-    ws.on('close', () => { hold(false); /* never leave the button stuck down */ phones.delete(ws); watchers(); });
+    ws.on('close', () => { stopLive(); hold(false); /* never leave the button stuck down */ phones.delete(ws); watchers(); });
   }
 
   server.on('close', () => { clearInterval(beat); clearInterval(bed?.timer); native.stop?.(); });

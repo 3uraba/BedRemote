@@ -7,7 +7,8 @@ import { createServer } from '../server.js';
 
 const exe = process.env.TEST_BROWSER || 'C:/Program Files (x86)/BraveSoftware/Brave-Browser/Application/brave.exe';
 const out = process.argv[2], token = 't'.repeat(48), sent = [], cmds = [];
-const server = createServer({ token, native: { send: m => sent.push(m), ask: async () => true } });
+let frames = null; const screenLog = []; // stands in for screen.ps1
+const server = createServer({ token, screen: onFrame => { frames = onFrame; screenLog.push('start'); return { send: l => screenLog.push(l), stop: () => { frames = null; screenLog.push('stop'); } }; }, native: { send: m => sent.push(m), ask: async () => true } });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 const port = server.address().port;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -106,6 +107,33 @@ try {
   await tap('[data-key=Backspace]'); await sleep(150); show('a tap is still one press', presses(8) - before === held + 1);
   await touch('touchStart', [x, y], [x + 60, y]); for (let i = 1; i < 8; i++) { await touch('touchMove', [x, y + i * 8], [x + 60, y + i * 8]); await sleep(16); } await touch('touchEnd');
   show('two fingers scroll', await until(() => sent.some(m => m.op === 'scroll' && m.d > 0)));
+  await tap('#moreKeys');
+
+  // Live screen, with a picture of this page standing in for the PC's screen.
+  await tap('#watch'); show('the live screen starts', await until(() => frames && screenLog.some(l => /^V 0\.0+ 0\.0+ 1\.0+ \d+$/.test(l))));
+  await size(1280, 800); const still = Buffer.from((await cdp('Page.captureScreenshot', { format: 'jpeg', quality: 60 })).data, 'base64'); await size(390, 844); await sleep(300);
+  const give = (h, jpg = Buffer.alloc(0)) => { const b = Buffer.from(JSON.stringify(h)), n = Buffer.alloc(4); n.writeUInt32LE(b.length); frames(Buffer.concat([n, b, jpg])); };
+  const asks = () => screenLog.filter(l => l === 'N').length, seen = asks();
+  give({ cx: 0.5, cy: 0.5, x: 0, y: 0, w: 1, W: 1280, H: 800 }, still);
+  show('a picture appears and the next is asked for', await until(async () => asks() > seen && await js(`document.querySelector('#viewNote').hidden`)));
+  await sleep(200); await shot('live');
+  const box = await js(`(()=>{const r=document.querySelector('#pic').getBoundingClientRect();return [r.x,r.y,r.width,r.height]})()`), at = (fx, fy) => [box[0] + box[2] * fx, box[1] + box[3] * fy];
+  await touch('touchStart', at(0.25, 0.75)); await touch('touchEnd');
+  const hit = () => sent.filter(m => m.op === 'tap').at(-1);
+  show('tapping the picture clicks that spot', await until(() => hit() && Math.abs(hit().x - 0.25) < 0.01 && Math.abs(hit().y - 0.75) < 0.01), JSON.stringify(hit()));
+  const taps = sent.filter(m => m.op === 'tap').length;
+  await touch('touchStart', at(0.4, 0.5), at(0.6, 0.5)); for (let i = 1; i <= 10; i++) { await touch('touchMove', at(0.4 - i * 0.02, 0.5), at(0.6 + i * 0.02, 0.5)); await sleep(16); } await touch('touchEnd');
+  const lens = () => (screenLog.filter(l => l[0] === 'V').at(-1) || '').split(' ').slice(1).map(Number);
+  show('pinching zooms into the middle', await until(() => Math.abs(lens()[2] - 1 / 3) < 0.05 && Math.abs(lens()[0] - 1 / 3) < 0.05) && sent.filter(m => m.op === 'tap').length === taps, lens().join());
+  await touch('touchStart', at(0.5, 0.5)); await touch('touchEnd'); show('a zoomed tap still lands right', await until(() => Math.abs(hit().x - 0.5) < 0.02 && Math.abs(hit().y - 0.5) < 0.02), JSON.stringify(hit()));
+  await touch('touchStart', await middle('#surface')); for (let i = 1; i < 5; i++) { const [mx, my] = await middle('#surface'); await touch('touchMove', [mx + i * 6, my]); await sleep(16); }
+  give({ cx: 0.9, cy: 0.5 }); show('the zoomed view follows the pointer', await until(() => lens()[0] > 0.5), lens().join()); await touch('touchEnd');
+  await sleep(200); await shot('live-zoom');
+  give({ blocked: true }); show('says when Windows hides the screen', await until(() => js(`/locked/.test(document.querySelector('#viewNote').innerText)&&!document.querySelector('#viewNote').hidden`)));
+  show('every live screen button is at least 48 px', !(await small()), await small());
+  await tap('[data-tab=home]'); show('it stops on other screens', await until(() => screenLog.at(-1) === 'stop'));
+  await tap('[data-tab=mouse]'); show('and comes back', await until(() => screenLog.at(-1) !== 'stop' && frames));
+  await tap('#watch'); show('it turns off', await until(async () => screenLog.at(-1) === 'stop' && await js(`document.querySelector('#view').hidden`)));
   await sleep(300);
   await tap('[data-tab=home]'); show('home works after the trackpad', await until(() => js(`document.querySelectorAll('.card').length===5 && !document.querySelector('#scroll').hidden`)));
   await size(360, 600); await tap('#open'); await until(open); await sleep(400); await shot('small');

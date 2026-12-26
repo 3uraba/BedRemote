@@ -16,6 +16,10 @@ phone page <-WebSocket-> server.js <-WebSocket-> Brave extension -> YouTube tab
 - Lists come from YouTube's own pages, fetched inside the YouTube tab, so they are the user's own.
 - Access: private and Tailscale addresses only, plus a secret in the phone's link. The secret lives in the BEDREMOTE_TOKEN user environment variable. /pair (the QR code) opens on this PC only. The extension socket accepts only this extension's fixed ID, from this PC.
 
+## Live screen
+screen.ps1 copies the main screen with GDI and sends JPEGs to one phone. Pictures are sent only when something changed and only when the phone has asked for the next (two at a time), so a slow link gets fewer pictures instead of a growing delay. The phone draws the pointer itself from its position. When zoomed, only that part is captured, at full sharpness.
+Tailscale only, checked on both ends of the connection. Not video streaming: H.264 or WebRTC would be smoother but need HTTPS and much more code.
+
 ## Look
 Used in a dark room, one-handed. Reference: YouTube Music's now-playing screen and mini player (9to5google.com, 2026-04-23 and 2026-12-11), Google TV's trackpad.
 - Browsing: full-width 16:9 cards. A 64 px player bar and the navigation sit at the bottom, under the thumb.

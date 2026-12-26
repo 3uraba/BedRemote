@@ -31,6 +31,7 @@
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
   <symbol id="i-enter" viewBox="0 0 24 24"><path d="M20 5v6a3 3 0 0 1-3 3H5m4.500-4.500L5 14l4.500 4.500" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-dots" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke="currentColor" stroke-width="3.500" stroke-linecap="round"/></symbol>
+  <symbol id="i-screen" viewBox="0 0 24 24"><path d="M4 4.500h16a1 1 0 0 1 1 1V15a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5.500a1 1 0 0 1 1-1ZM8.500 20h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
 </svg>
 
@@ -48,7 +49,11 @@
 </main>
 
 <section id="mouse" aria-label="Mouse and keyboard" hidden>
+  <div id="view" hidden><canvas id="pic" aria-label="The PC's screen. Tap to click, pinch to zoom."></canvas><p id="viewNote">Connecting to the screen…</p></div>
+  <div id="typeRow">
   <input id="type" type="text" placeholder="Type on the PC" enterkeyhint="enter" autocomplete="off" autocapitalize="off" aria-label="Type on the PC">
+    <button id="watch" aria-label="Show the PC's screen" aria-pressed="false"><svg><use href="#i-screen"/></svg></button>
+  </div>
   <div id="keys">
     <button data-key="Copy">Copy</button>
     <button data-key="Paste">Paste</button>

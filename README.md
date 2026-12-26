@@ -10,6 +10,7 @@ Pick a video on your phone and it plays on your Windows PC, in the browser you'r
 - **Everything in the player.** Play, seek, volume, speed, captions, and fullscreen that stays on when you change video.
 - **Sleep timer.** 15 to 90 minutes, or the end of this video. The sound fades out over the last minute, then the video pauses. It can also turn the screen off or put the PC to sleep. The PC runs the timer, so your phone can lock.
 - **The rest of the PC too.** The trackpad moves the PC's own mouse and the keyboard types into whatever app is in front, not just the browser. Hold the trackpad, then slide, to select text or drag things. Hold backspace or an arrow to repeat it. Copy, paste, undo and right-click have their own buttons.
+- **See the PC's screen.** With Tailscale, the Mouse screen can show a live picture. Tap it to click there, pinch to zoom. It's for reading and clicking, not for watching video: about 10 pictures a second and no sound.
 
 ## How it compares
 
@@ -43,12 +44,13 @@ To see the code again, open `http://localhost:8787/pair` on the PC.
 - Windows doesn't let BedRemote control apps running as administrator, permission prompts or the lock screen.
 - After updating, run `setup.cmd` again and press the reload arrow on BedRemote in `brave://extensions`.
 - If the phone can't find the PC any more, the router may have given the PC a new address. Scan the code again, or reserve the address in the router.
-- With [Tailscale](https://tailscale.com) running, the pairing page also shows a Tailscale code.
+- **Away from home:** install [Tailscale](https://tailscale.com) on the PC and the phone, sign in to the same account on both, then scan the Tailscale code on the pairing page. That link is encrypted and works from any network.
+- **Live screen:** tap the screen icon on the Mouse screen, on a phone paired with the Tailscale code. It shows the main screen only, and goes blank for the lock screen and permission prompts.
 - `setup.cmd -NewCode` unpairs every phone. `setup.cmd -Remove` undoes the setup.
 
 ## Privacy and security
 
-Anyone with the pairing code can control the PC's mouse and keyboard, which means they can do anything you could do sitting at it. Treat it like a password. It is kept in the `BEDREMOTE_TOKEN` user environment variable. The server only answers private and Tailscale addresses. The connection is plain HTTP, so someone on the same network could read what you type: only use it on a network you trust, and don't type passwords with it. Nothing is sent to any server other than YouTube's.
+Anyone with the pairing code can control the PC's mouse and keyboard, which means they can do anything you could do sitting at it. Over Tailscale they could also see its screen. Treat it like a password. It is kept in the `BEDREMOTE_TOKEN` user environment variable. The server only answers private and Tailscale addresses. The connection is plain HTTP, so someone on the same network could read what you type: only use it on a network you trust, and don't type passwords with it. Tailscale encrypts everything, and the live screen is refused on any other connection. The screen is only captured while a phone is showing it, and is never saved. Nothing is sent to any server other than YouTube's.
 
 ## How it works
 
@@ -56,7 +58,7 @@ The phone page talks to `server.js`, which passes commands to the browser extens
 
 ## Tests
 
-`npm test` runs the quick checks. `node test/phone.mjs` drives the phone page in a hidden browser. `node test/typing.mjs` types into a small window of its own. `node test/live.mjs` opens a throwaway Brave window and tries everything on real YouTube. It leaves your own browser and a running BedRemote alone.
+`npm test` runs the quick checks. `node test/phone.mjs` drives the phone page in a hidden browser. `node test/typing.mjs` types and clicks in a small window of its own, and `node test/screen.mjs` captures one. `node test/live.mjs` opens a throwaway Brave window and tries everything on real YouTube. It leaves your own browser and a running BedRemote alone.
 
 ## Licence
 

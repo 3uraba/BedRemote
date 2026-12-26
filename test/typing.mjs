@@ -9,7 +9,8 @@ $t = New-Object Windows.Forms.TextBox; $t.Multiline = $true; $t.Dock = 'Fill'; $
 $old = [Windows.Forms.Cursor]::Position
 $t.Add_TextChanged({ if ($t.Text.Contains('~')) { [Windows.Forms.Cursor]::Position = $old }
   [Console]::WriteLine('TEXT ' + ($t.Text | ConvertTo-Json -Compress)) })
-$f.Add_Shown({ [F]::keybd_event(0x87,0x76,0,[UIntPtr]::Zero); [F]::keybd_event(0x87,0x76,2,[UIntPtr]::Zero); [void][F]::SetForegroundWindow($f.Handle); $t.Focus(); [Windows.Forms.Cursor]::Position = $t.PointToScreen((New-Object Drawing.Point 1, 8))
+$t.Add_MouseDown({ $p = [Windows.Forms.Cursor]::Position; [Console]::WriteLine("CLICK $($p.X) $($p.Y)") })
+$f.Add_Shown({ $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $m = $t.PointToScreen((New-Object Drawing.Point 60, 90)); [Console]::WriteLine("SPOT $($m.X) $($m.Y) $($b.Width) $($b.Height)"); [F]::keybd_event(0x87,0x76,0,[UIntPtr]::Zero); [F]::keybd_event(0x87,0x76,2,[UIntPtr]::Zero); [void][F]::SetForegroundWindow($f.Handle); $t.Focus(); [Windows.Forms.Cursor]::Position = $t.PointToScreen((New-Object Drawing.Point 1, 8))
   [Console]::WriteLine($(if ([F]::GetForegroundWindow() -eq $f.Handle) { 'READY' } else { 'NOFOCUS' })) })
 $f.Add_Deactivate({ [Console]::WriteLine('NOFOCUS') })
 [void]$f.ShowDialog()`;
@@ -36,7 +37,10 @@ try {
     const over = await until(() => text() === 'Z\r\nab'); console.log(over ? 'PASS' : 'FAIL', 'drag selects text', JSON.stringify(text()));
     send({ op: 'key', vk: 90, ctrl: true });
     const undone = await until(() => text() === want); console.log(undone ? 'PASS' : 'FAIL', 'Ctrl+Z', JSON.stringify(text()));
-    if (!over || !undone) process.exitCode = 1;
+    const [X, Y, W, H] = out.match(/SPOT (.+)/)[1].trim().split(' ').map(Number), clicks = () => [...out.matchAll(/CLICK (\d+) (\d+)/g)].at(-1)?.slice(1).map(Number) || [];
+    send({ op: 'tap', x: X / W, y: Y / H });
+    const spot = await until(() => Math.abs(clicks()[0] - X) <= 2 && Math.abs(clicks()[1] - Y) <= 2); console.log(spot ? 'PASS' : 'FAIL', 'a tap clicks the right spot', `wanted ${X},${Y} got ${clicks()}`);
+    if (!over || !undone || !spot) process.exitCode = 1;
     send({ op: 'type', back: 0, text: '~' }); await rest(300); // puts the mouse back
   }
 } finally { box.kill(); native.kill(); process.exit(); }
