@@ -10,7 +10,7 @@ Pick a video on your phone and it plays on your Windows PC, in the browser you'r
 - **Everything in the player.** Play, seek, volume, speed, captions, and fullscreen that stays on when you change video.
 - **Sleep timer.** 15 to 90 minutes, or the end of this video. The sound fades out over the last minute, then the video pauses. It can also turn the screen off or put the PC to sleep. The PC runs the timer, so your phone can lock.
 - **The rest of the PC too.** The trackpad moves the PC's own mouse and the keyboard types into whatever app is in front, not just the browser. Hold the trackpad, then slide, to select text or drag things. Hold backspace or an arrow to repeat it. Copy, paste, undo and right-click have their own buttons.
-- **See the PC's screen.** With Tailscale, the Mouse screen can show a live picture. Tap it to fill the phone, pinch to zoom. It's for reading and clicking, not for watching video: about 10 pictures a second and no sound.
+- **See the PC's screen.** With Tailscale, the Mouse screen can show a live picture. Slide the bar under it down for a taller picture above the keys and trackpad, tap it to fill the phone, pinch to zoom. It's for reading and clicking, not for watching video: about 10 pictures a second and no sound.
 
 ## How it compares
 

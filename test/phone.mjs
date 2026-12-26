@@ -6,7 +6,7 @@ import WebSocket from 'ws';
 import { createServer } from '../server.js';
 
 const exe = process.env.TEST_BROWSER || 'C:/Program Files (x86)/BraveSoftware/Brave-Browser/Application/brave.exe';
-const out = process.argv[2], token = 't'.repeat(48), sent = [], cmds = [];
+const debug = Number(process.env.DEBUG_PORT) || 9334, out = process.argv[2], token = 't'.repeat(48), sent = [], cmds = [];
 let frames = null; const screenLog = []; // stands in for screen.ps1
 const server = createServer({ token, store: { load: () => ({ shared: true }), save() {} }, notice: () => ({ stop() {} }), screen: onFrame => { frames = onFrame; screenLog.push('start'); return { send: l => screenLog.push(l), stop: () => { frames = null; screenLog.push('stop'); } }; }, native: { send: m => sent.push(m), ask: async () => true } });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
@@ -27,11 +27,11 @@ ext.on('message', d => {
 });
 const beat = setInterval(() => ext.readyState === 1 && ext.send(JSON.stringify({ status: state })), 200);
 
-const profile = path.resolve('.test-profile-phone');
-const browser = spawn(exe, ['--headless=new', '--remote-debugging-port=9334', `--user-data-dir=${profile}`, '--no-first-run', 'about:blank']);
+const profile = path.resolve('.test-profile-phone' + debug);
+const browser = spawn(exe, ['--headless=new', `--remote-debugging-port=${debug}`, `--user-data-dir=${profile}`, '--no-first-run', 'about:blank']);
 try {
   let page;
-  await until(async () => { try { page = (await (await fetch('http://127.0.0.1:9334/json')).json()).find(p => p.type === 'page'); return page; } catch {} }, 20000);
+  await until(async () => { try { page = (await (await fetch(`http://127.0.0.1:${debug}/json`)).json()).find(p => p.type === 'page'); return page; } catch {} }, 20000);
   const c = new WebSocket(page.webSocketDebuggerUrl); await new Promise(r => c.on('open', r));
   let k = 0; const w = new Map(); c.on('message', d => { const m = JSON.parse(d); w.get(m.id)?.(m.result ?? m); });
   const cdp = (method, params = {}) => new Promise(r => { w.set(++k, r); c.send(JSON.stringify({ id: k, method, params })); });
@@ -107,7 +107,7 @@ try {
   await tap('[data-key=Backspace]'); await sleep(150); show('a tap is still one press', presses(8) - before === held + 1);
   await touch('touchStart', [x, y], [x + 60, y]); for (let i = 1; i < 8; i++) { await touch('touchMove', [x, y + i * 8], [x + 60, y + i * 8]); await sleep(16); } await touch('touchEnd');
   show('two fingers scroll', await until(() => sent.some(m => m.op === 'scroll' && m.d > 0)));
-  await tap('#moreKeys');
+  await sleep(200); await tap('#moreKeys'); show('more keys close', await until(() => js(`document.querySelector('#extraKeys').hidden`)));
 
   // Live screen, with a picture of this page standing in for the PC's screen.
   await tap('#watch'); show('the live screen starts', await until(() => frames && screenLog.some(l => /^V 0\.0+ 0\.0+ 1\.0+ \d+$/.test(l))));
@@ -131,9 +131,28 @@ try {
   await touch('touchStart', await middle('#surface')); for (let i = 1; i < 5; i++) { const [mx, my] = await middle('#surface'); await touch('touchMove', [mx + i * 6, my]); await sleep(16); }
   give({ cx: 0.9, cy: 0.5 }); show('the zoomed view follows the pointer', await until(() => lens()[0] > 0.5), lens().join()); await touch('touchEnd');
   await sleep(200); await shot('live-zoom');
+  // Slide everything below the picture down, in portrait.
+  await tap('#watch'); await tap('#watch'); await until(() => frames); await sleep(100); give({ cx: 0.8, cy: 0.5, x: 0, y: 0, w: 1, W: 1280, H: 800 }, still); await sleep(200);
+  const box = sel => js(`(()=>{const r=document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect();return {t:r.top,b:r.bottom,w:r.width,h:r.height}})()`);
+  const slide = async by => { const [bx, by0] = await middle('#slide'); await touch('touchStart', [bx, by0]); for (let i = 1; i <= 10; i++) { await touch('touchMove', [bx, by0 + by * i / 10]); await sleep(16); } await touch('touchEnd'); await sleep(250); };
+  await js('look(0,0,1)'); await sleep(200); const still0 = sent.length, low = await box('#pic'); await shot('slide-0');
+  await slide(120); const mid = await box('#pic'); show('sliding the bar down makes the picture taller', Math.abs(mid.h - low.h - 120) < 3 && mid.w >= low.w - 1, `${low.h} to ${mid.h}`);
+  await slide(600); const tallest = await box('#pic'), fits = async bottom => { const p = await box('#surface'), t = await box('#type'), k = await box('#keys'), v = await box('#pic'); return p.h >= 119 && p.b <= bottom && t.t >= v.b && k.b <= p.t; };
+  show('it stops with the keys and trackpad still in view', tallest.h > low.h * 1.8 && await fits(844 - 56), `${low.h} to ${tallest.h}`); await shot('slide-1');
+  const seenPart = await js(`JSON.stringify([lens.w*pic.dataset.ar/lens.h, pic.clientWidth/pic.clientHeight, lens.h, lens.x, lens.x+lens.w])`), [shape, frame, vh, l, r] = JSON.parse(seenPart);
+  show('the picture is not stretched, and shows the full height around the pointer', Math.abs(shape - frame) < 0.01 && vh > 0.99 && l < 0.8 && r > 0.8, seenPart);
+  await size(390, 480); await js(`document.querySelector('#type').focus()`); await sleep(300); show('with the phone keyboard open everything still fits', await fits(480) && (await box('#pic')).h > 100, (await box('#pic')).h); await shot('slide-typing');
+  await js(`document.activeElement.blur()`); await size(390, 844); await sleep(300); show('and it grows back', Math.abs((await box('#pic')).h - tallest.h) < 2);
+  await touch('touchStart', await spot(0.5, 0.5)); await touch('touchEnd'); await until(big); await sleep(200); show('tapping still fills the phone with the whole screen', await js(`lens.w>0.99&&lens.h>0.99`)); await js('history.back()'); await sleep(400);
+  await tap('#slide'); await sleep(200); show('tapping the bar puts it back', Math.abs((await box('#pic')).h - low.h) < 2 && await js(`lens.w===1`));
+  await tap('#moreKeys'); await sleep(200); const presses0 = sent.length; await touch('touchStart', await spot(0.5, 0.5)); await touch('touchEnd'); await until(big); await sleep(300);
+  await touch('touchStart', await middle('[data-key=Undo]')); await touch('touchEnd'); await until(async () => !(await big())); await sleep(400);
+  show('closing the large picture presses nothing underneath', sent.length === presses0 && !(await big()), JSON.stringify(sent.slice(presses0))); await tap('#moreKeys'); await sleep(200);
+  await tap('#slide'); await sleep(200); show('and tapping again makes it tall', Math.abs((await box('#pic')).h - tallest.h) < 2); await slide(-600); show('sliding up puts it back too', Math.abs((await box('#pic')).h - low.h) < 2);
+  show('sliding never touches the PC mouse', !sent.slice(still0).some(m => m.op !== 'screen'), JSON.stringify(sent.slice(still0)).slice(0, 200));
   give({ blocked: true }); show('says when Windows hides the screen', await until(() => js(`/locked/.test(document.querySelector('#viewNote').innerText)&&!document.querySelector('#viewNote').hidden`)));
   show('every live screen button is at least 48 px', !(await small()), await small());
-  await tap('[data-tab=home]'); show('it stops on other screens', await until(() => screenLog.at(-1) === 'stop'));
+  await tap('[data-tab=home]'); show('it stops on other screens', await until(() => screenLog.at(-1) === 'stop'), screenLog.slice(-4).join(' | '));
   await tap('[data-tab=mouse]'); show('and comes back', await until(() => screenLog.at(-1) !== 'stop' && frames));
   await tap('#watch'); show('it turns off', await until(async () => screenLog.at(-1) === 'stop' && await js(`document.querySelector('#view').hidden`)));
   await sleep(300);
