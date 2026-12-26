@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "BedRemote",
+  "version": "1.0.0",
+  "description": "Lets your paired phone control YouTube in this browser.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAoAl28uO3GPceeIQUv+1KGSEWm33yh1nFCKRFE+u+2c8rmZVvXaOXDRRLPC4RGEQSaSEKitQ45pvfTsvRbv/e+ILFc+chYTokm6sh8XMi9FgNnOemf8dJ+s/KkyFFQ8argxwIdbbzjCSUYp618bMLXs/VAdaofHqLRZ2Nqj5jbeOzRjs3Pwza3omYt74EdEL3UXn/UmDezma+iJhW/USC0ggsZvmLoBzH3PHlIr/mXcVy5NtsfYEZ+THztRhkwAH5v2uYSjY1OEtib6h0+1GoFahjmenbF5xQ0EkEnRODEdk/ywHgrLSdUwKdxl3/Zh0NIoIGiUQTWyM01gz620DhswIDAQAB",
+  "minimum_chrome_version": "116",
+  "permissions": [
+    "scripting",
+    "tabs",
+    "alarms"
+  ],
+  "host_permissions": [
+    "https://www.youtube.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  }
+}
