@@ -1,4 +1,4 @@
-# Reads one JSON command per line on stdin: move, click, scroll, type, key, focus, activate, screenoff, suspend.
+# Reads one JSON command per line on stdin: move, click, down, up, scroll, type, key, focus, activate, screenoff, suspend.
 $ErrorActionPreference = 'Stop'
 [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
 Add-Type @'
@@ -17,6 +17,7 @@ public static class N {
   [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc p, IntPtr l);
   public static void Move(int x, int y) { mouse_event(1, x, y, 0, UIntPtr.Zero); }
   public static void Click(bool right) { uint d = right ? 8u : 2u; mouse_event(d,0,0,0,UIntPtr.Zero); mouse_event(d*2,0,0,0,UIntPtr.Zero); }
+  public static void Hold(bool down) { mouse_event(down ? 2u : 4u,0,0,0,UIntPtr.Zero); }
   public static void Scroll(int d) { mouse_event(0x800, 0, 0, d, UIntPtr.Zero); }
   static void Key(byte k) { keybd_event(k,0x76,0,UIntPtr.Zero); keybd_event(k,0x76,2,UIntPtr.Zero); } // 0x76 = F24 scan code
   [StructLayout(LayoutKind.Sequential)] struct KEY { public ushort vk, scan; public uint flags, time; public IntPtr extra; }
@@ -26,6 +27,7 @@ public static class N {
   [DllImport("user32.dll", SetLastError=true)] static extern uint SendInput(uint n, INPUT[] i, int size);
   static INPUT Make(ushort vk, ushort scan, uint flags) { var i = new INPUT(); i.type = 1; i.u.key.vk = vk; i.u.key.scan = scan; i.u.key.flags = flags; return i; }
   static void Send(INPUT[] a) { if (a.Length > 0) SendInput((uint)a.Length, a, Marshal.SizeOf(typeof(INPUT))); }
+  public static void Combo(int vk) { Send(new[] { Make(0x11,0,0), Make((ushort)vk,0,0), Make((ushort)vk,0,2), Make(0x11,0,2) }); } // with Ctrl
   public static void Press(int vk, int times) {
     uint ext = vk >= 0x25 && vk <= 0x28 ? 1u : 0u;   // arrow keys are "extended" keys
     var a = new INPUT[times * 2];
@@ -70,9 +72,11 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     switch ($m.op) {
       'move'     { [N]::Move($m.x, $m.y) }
       'click'    { [N]::Click([bool]$m.right) }
+      'down'     { [N]::Hold($true) }
+      'up'       { [N]::Hold($false) }
       'scroll'   { [N]::Scroll($m.d) }
       'type'     { if ($m.back) { [N]::Press(8, [int]$m.back) }; if ($m.text) { [N]::Type([string]$m.text) } }
-      'key'      { [N]::Press([int]$m.vk, 1) }
+      'key'      { if ($m.ctrl) { [N]::Combo([int]$m.vk) } else { [N]::Press([int]$m.vk, 1) } }
       'screenoff' { [N]::ScreenOff() }
       'suspend'  { [N]::Suspend() }
       'focus'    { $ok = [N]::Focus($m.title) }

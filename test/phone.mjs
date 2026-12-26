@@ -91,6 +91,17 @@ try {
   await touch('touchStart', [x, y]); for (let i = 1; i < 8; i++) { await touch('touchMove', [x + i * 8, y]); await sleep(16); } await touch('touchEnd');
   show('trackpad moves right', await until(() => sent.filter(m => m.op === 'move').reduce((a, m) => a + m.x, 0) > 50) && !sent.some(m => m.op === 'click'));
   await touch('touchStart', [x, y]); await touch('touchEnd'); show('trackpad tap clicks', await until(() => sent.some(m => m.op === 'click' && !m.right)));
+  const from = sent.length, ops = () => sent.slice(from).map(m => m.op).filter((o, i, a) => o !== a[i - 1]).join();
+  await touch('touchStart', [x, y]); await sleep(500); await shot('drag');
+  for (let i = 1; i < 8; i++) { await touch('touchMove', [x + i * 8, y]); await sleep(16); } await touch('touchEnd');
+  show('holding, then sliding, drags', await until(() => ops() === 'down,move,up'), ops());
+  await sleep(200); await tap('#right'); show('right-click button', await until(() => sent.some(m => m.op === 'click' && m.right)));
+  await tap('[data-key=Copy]'); show('copy button', await until(() => sent.some(m => m.vk === 67 && m.ctrl)));
+  const presses = vk => sent.filter(m => m.op === 'key' && m.vk === vk).length, before = presses(8);
+  await touch('touchStart', await middle('[data-key=Backspace]')); await sleep(900); await touch('touchEnd'); await sleep(100);
+  const held = presses(8) - before; await sleep(250);
+  show('holding backspace repeats, then stops', held >= 5 && presses(8) - before === held, held + ' presses');
+  await tap('[data-key=Backspace]'); await sleep(150); show('a tap is still one press', presses(8) - before === held + 1);
   await touch('touchStart', [x, y], [x + 60, y]); for (let i = 1; i < 8; i++) { await touch('touchMove', [x, y + i * 8], [x + 60, y + i * 8]); await sleep(16); } await touch('touchEnd');
   show('two fingers scroll', await until(() => sent.some(m => m.op === 'scroll' && m.d > 0)));
   await sleep(300);

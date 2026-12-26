@@ -48,6 +48,10 @@
 <section id="mouse" aria-label="Mouse and keyboard" hidden>
   <input id="type" type="text" placeholder="Type on the PC" enterkeyhint="enter" autocomplete="off" autocapitalize="off" aria-label="Type on the PC">
   <div id="keys">
+    <button data-key="Copy">Copy</button>
+    <button data-key="Paste">Paste</button>
+    <button data-key="Undo">Undo</button>
+    <button id="right">Right-click</button>
     <button data-key="Escape">Esc</button>
     <button data-key="Tab">Tab</button>
     <button data-key="Backspace" aria-label="Backspace"><svg><use href="#i-back"/></svg></button>
@@ -57,7 +61,7 @@
     <button class="big" data-key="Down" aria-label="Down">↓</button>
     <button class="big" data-key="Right" aria-label="Right">→</button>
   </div>
-  <div id="surface" aria-label="Trackpad"><p>Slide to move, tap to click<br>Two fingers to scroll or right-click</p></div>
+  <div id="surface" aria-label="Trackpad"><p>Slide to move, tap to click<br>Hold, then slide to select or drag<br>Two fingers to scroll or right-click</p></div>
 </section>
 
 <footer id="bottom">

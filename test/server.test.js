@@ -56,7 +56,12 @@ test('commands reach the extension and answers come back to the right phone', as
   for (const m of [{ op: 'type', back: 2, text: 'h\u00e9\n\u001b!' }, { op: 'type', back: -5, text: '' }, { op: 'key', key: 'Enter' }, { op: 'key', key: 'F4' }, { op: 'key', key: 'constructor' }, { op: 'key', key: 'Up' }]) phone.send(JSON.stringify(m));
   await until(() => sent.length >= 3);
   assert.deepEqual(sent, [{ op: 'type', back: 2, text: 'h\u00e9!' }, { op: 'key', vk: 13 }, { op: 'key', vk: 38 }]);
-  phone.close(); other.close(); ext.close();
+  sent.length = 0;
+  for (const m of [{ op: 'key', key: 'Copy' }, { op: 'up' }, { op: 'down' }, { op: 'down' }, { op: 'move', x: 5, y: 0 }]) phone.send(JSON.stringify(m));
+  await until(() => sent.length >= 3); phone.close(); // the phone vanishes mid-drag
+  await until(() => sent.length >= 4);
+  assert.deepEqual(sent, [{ op: 'key', vk: 67, ctrl: true }, { op: 'down' }, { op: 'move', x: 5, y: 0 }, { op: 'up' }]);
+  other.close(); ext.close();
 });
 
 // The sleep timer, with a "minute" of 300 ms and a stand-in browser that remembers what it was told.

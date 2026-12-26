@@ -14,6 +14,7 @@ const PHONE_CMDS = new Set(['list', 'more', 'play', 'toggle', 'seek', 'skip', 'n
 const NO_BROWSER = 'Brave is not connected. Is it open on the PC?';
 
 const KEYS = { Enter: 13, Backspace: 8, Tab: 9, Escape: 27, Left: 37, Up: 38, Right: 39, Down: 40 };
+const COMBOS = { Copy: 67, Paste: 86, Undo: 90 }; // pressed with Ctrl
 
 const plain = (a = '') => a.replace(/^::ffff:/, '');
 export const isLoopback = a => plain(a) === '::1' || plain(a).startsWith('127.');
@@ -199,8 +200,11 @@ export function createServer({ token, native = startNative(), port = 8787, minut
     send(ws, { ext: !!ext, sleep: bedState() });
     watchers();
     const num = (v, max) => Math.max(-max, Math.min(max, Math.round(Number(v) || 0)));
+    let held = false;
+    const hold = down => { if (held !== down) { held = down; native.send({ op: down ? 'down' : 'up' }); } };
     ws.on('message', d => {
       const m = parse(d);
+      if (m.op === 'down' || m.op === 'up') return hold(m.op === 'down');
       if (m.op === 'move') return native.send({ op: 'move', x: num(m.x, 2000), y: num(m.y, 2000) });
       if (m.op === 'scroll') return native.send({ op: 'scroll', d: num(m.d, 2400) });
       if (m.op === 'click') return native.send({ op: 'click', right: !!m.right });
@@ -209,6 +213,7 @@ export function createServer({ token, native = startNative(), port = 8787, minut
         const text = String(m.text ?? '').replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 500), back = Math.max(0, num(m.back, 500));
         return (text || back) && native.send({ op: 'type', back, text });
       }
+      if (m.op === 'key' && Object.hasOwn(COMBOS, m.key)) return native.send({ op: 'key', vk: COMBOS[m.key], ctrl: true });
       if (m.op === 'key') return Object.hasOwn(KEYS, m.key) && native.send({ op: 'key', vk: KEYS[m.key] });
       if (m.cmd === 'sleep') {
         try { m.args?.off ? setBed(null) : startBed(m.args ?? {}); return send(ws, { id: m.id, result: true }); }
@@ -218,7 +223,7 @@ export function createServer({ token, native = startNative(), port = 8787, minut
       if (m.cmd === 'volume' && bed?.base != null) bed.base = num(m.args?.to, 100);
       call(m.cmd, m.args ?? {}).then(r => send(ws, { id: m.id, result: r.result, error: r.error }));
     });
-    ws.on('close', () => { phones.delete(ws); watchers(); });
+    ws.on('close', () => { hold(false); /* never leave the button stuck down */ phones.delete(ws); watchers(); });
   }
 
   server.on('close', () => { clearInterval(beat); clearInterval(bed?.timer); native.stop?.(); });

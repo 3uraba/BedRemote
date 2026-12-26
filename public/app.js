@@ -164,14 +164,25 @@ $('type').onkeydown = e => {
 };
 $('type').onfocus = () => document.body.classList.add('typing');
 $('type').onblur = () => { document.body.classList.remove('typing'); fresh(); };
+const tapKey = key => {
+  if (key === 'Backspace' && $('type').value) { $('type').value = Array.from($('type').value).slice(0, -1).join(''); return sync(); }
+  press(key); fresh();
+};
+const REPEATS = new Set(['Backspace', 'Left', 'Up', 'Down', 'Right']);
 document.querySelectorAll('[data-key]').forEach(b => {
-  b.onpointerdown = e => e.preventDefault(); // keeps the phone's keyboard open
-  b.onclick = () => {
-    navigator.vibrate?.(8);
-    if (b.dataset.key === 'Backspace' && $('type').value) { $('type').value = Array.from($('type').value).slice(0, -1).join(''); return sync(); }
-    press(b.dataset.key); fresh();
+  const key = b.dataset.key; let timer, repeated = false;
+  const stop = () => { clearTimeout(timer); clearInterval(timer); timer = null; };
+  b.onpointerdown = e => {
+    e.preventDefault(); // keeps the phone's keyboard open
+    stop(); repeated = false;
+    if (REPEATS.has(key)) timer = setTimeout(() => { repeated = true; tapKey(key); timer = setInterval(() => ws?.readyState === 1 ? tapKey(key) : stop(), 50); }, 400);
   };
+  b.onpointerup = b.onpointercancel = b.onpointerleave = stop;
+  b.onclick = () => { if (repeated) { repeated = false; return; } navigator.vibrate?.(8); tapKey(key); };
 });
+$('right').onpointerdown = e => e.preventDefault();
+$('right').onclick = () => { navigator.vibrate?.(8); raw({ op: 'click', right: true }) || toast('Not connected to the PC'); };
+$('mouse').oncontextmenu = e => e.target !== $('type') && e.preventDefault(); // no phone menu while holding
 
 document.querySelectorAll('[data-cmd]').forEach(b => b.onclick = () => act(b.dataset.cmd));
 // Speed: one button steps through the useful speeds.
@@ -211,7 +222,7 @@ slider('volume', (v, due) => due && ask('volume', { to: v }).catch(() => {}), v 
 
 // Trackpad
 const fingers = new Map(), pad = $('surface');
-let dx = 0, dy = 0, sy = 0, travelled = 0, started = 0, most = 0, queued = false;
+let dx = 0, dy = 0, sy = 0, travelled = 0, started = 0, most = 0, queued = false, holdTimer, dragging = false;
 function flush() {
   queued = false;
   const speed = Math.min(3.5, 1.4 + Math.hypot(dx, dy) / 12);
@@ -221,19 +232,30 @@ function flush() {
 }
 pad.onpointerdown = e => {
   pad.setPointerCapture(e.pointerId); pad.classList.add('down');
-  if (!fingers.size) { travelled = 0; most = 0; started = Date.now(); dx = dy = sy = 0; }
+  if (!fingers.size) { 
+    travelled = 0; most = 0; started = Date.now(); dx = dy = sy = 0;
+    // Held still for a moment: press the PC's button until the finger lifts, to select text or drag things.
+    clearTimeout(holdTimer);
+    holdTimer = setTimeout(() => {
+      if (travelled > 8 || most > 1 || !fingers.size) return;
+      dx = dy = 0; dragging = raw({ op: 'down' }) || false;
+      pad.classList.toggle('drag', dragging); if (dragging) navigator.vibrate?.(25);
+    }, 350);
+  }
   fingers.set(e.pointerId, [e.clientX, e.clientY]); most = Math.max(most, fingers.size);
 };
 pad.onpointermove = e => {
   const f = fingers.get(e.pointerId); if (!f) return;
   const x = e.clientX - f[0], y = e.clientY - f[1];
   f[0] = e.clientX; f[1] = e.clientY; travelled += Math.hypot(x, y);
-  if (most > 1) sy += y / fingers.size; else { dx += x; dy += y; }
+  if (dragging) { dx += x; dy += y; } // a second finger can take over when the first runs out of room
+  else if (most > 1) sy += y / fingers.size; else { dx += x; dy += y; }
   if (!queued) { queued = true; requestAnimationFrame(flush); }
 };
 const lift = e => {
   if (!fingers.delete(e.pointerId) || fingers.size) return;
-  pad.classList.remove('down');
+  clearTimeout(holdTimer); pad.classList.remove('down');
+  if (dragging) { flush(); raw({ op: 'up' }); dragging = false; pad.classList.remove('drag'); return; }
   if (e.type === 'pointerup' && travelled < 10 && Date.now() - started < 350) { navigator.vibrate?.(8); raw({ op: 'click', right: most > 1 }); }
 };
 pad.onpointerup = pad.onpointercancel = lift;
