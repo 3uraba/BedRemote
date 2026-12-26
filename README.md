@@ -56,3 +56,7 @@ The phone page talks to `server.js`, which passes commands to the browser extens
 ## Tests
 
 `npm test` runs the quick checks. `node test/phone.mjs` drives the phone page in a hidden browser. `node test/typing.mjs` types into a small window of its own. `node test/live.mjs` opens a throwaway Brave window and tries everything on real YouTube. It leaves your own browser and a running BedRemote alone.
+
+## Licence
+
+[MIT](LICENSE)
