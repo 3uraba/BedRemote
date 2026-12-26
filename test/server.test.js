@@ -179,5 +179,5 @@ test('the PC shows who is watching, and Stop ends it for everyone until allowed 
 test('the live screen stops when nobody touches the phone', async t => {
   const h = await house(t, { idle: 120 }), w = await h.join(await h.pair());
   w.send(JSON.stringify({ op: 'screen', x: 0, y: 0, w: 1, px: 800 })); const keep = setInterval(() => w.send('{"op":"screen","next":true}'), 20);
-  await until(() => w.log.some(m => m.screenOff === 'idle')); clearInterval(keep); assert.deepEqual(h.live, ['on', 'off']);
+  await until(() => w.log.some(m => m.screenOff === 'idle')); await new Promise(r => setTimeout(r, 80)); clearInterval(keep); assert.deepEqual(h.live, ['on', 'off']);
 });

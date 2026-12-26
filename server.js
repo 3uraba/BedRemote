@@ -309,6 +309,7 @@ export function createServer({ token, native = startNative(), screen = startScre
     function watch(m) {
       if (m.on === false) return stopLive();
       if (!mayWatch()) return;
+      if (m.next) return live?.send('N'); // one still on its way after a stop must not start it again
       if (!live) {
         // Pressing Stop on the PC turns viewing off for every phone until it is allowed again on the pairing page.
         note = notice('view', phone.name, pressed => { if (pressed) return admin('set', { screen: false }); stopLive(); send(ws, { screenStopped: true }); });
@@ -319,7 +320,6 @@ export function createServer({ token, native = startNative(), screen = startScre
           if (frame.length > 4 + frame.readUInt32LE(0) || ws.bufferedAmount < 100000) ws.send(frame);
         }, () => { if (live === l) { stopLive(); send(ws, { screenStopped: true }); } });
       }
-      if (m.next) return live.send('N');
       const v = [m.x, m.y, m.w].map(Number);
       if (v.every(n => n >= 0 && n <= 1) && v[2] >= 0.05) live.send(`V ${v.map(n => n.toFixed(5)).join(' ')} ${Math.max(200, Math.min(1600, num(m.px, 1600)))}`);
     }
