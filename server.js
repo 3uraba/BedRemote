@@ -12,6 +12,8 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const EXT_ORIGIN = 'chrome-extension://' + fs.readFileSync(path.join(here, 'extension-id.txt'), 'utf8').trim();
 const PHONE_CMDS = new Set(['list', 'more', 'play', 'toggle', 'seek', 'skip', 'next', 'prev', 'volume', 'mute', 'captions', 'fullscreen']);
 
+const KEYS = { Enter: 13, Backspace: 8, Tab: 9, Escape: 27, Left: 37, Up: 38, Right: 39, Down: 40 };
+
 const plain = (a = '') => a.replace(/^::ffff:/, '');
 export const isLoopback = a => plain(a) === '::1' || plain(a).startsWith('127.');
 export function isPrivate(a) {
@@ -146,6 +148,12 @@ export function createServer({ token, native = startNative(), port = 8787 }) {
       if (m.op === 'move') return native.send({ op: 'move', x: num(m.x, 2000), y: num(m.y, 2000) });
       if (m.op === 'scroll') return native.send({ op: 'scroll', d: num(m.d, 2400) });
       if (m.op === 'click') return native.send({ op: 'click', right: !!m.right });
+      if (m.op === 'type') {
+        // Control characters are dropped: Enter and Tab only ever come from their own buttons.
+        const text = String(m.text ?? '').replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 500), back = Math.max(0, num(m.back, 500));
+        return (text || back) && native.send({ op: 'type', back, text });
+      }
+      if (m.op === 'key') return Object.hasOwn(KEYS, m.key) && native.send({ op: 'key', vk: KEYS[m.key] });
       if (!PHONE_CMDS.has(m.cmd)) return;
       if (!ext) return send(ws, { id: m.id, error: 'Brave is not connected. Is it open on the PC?' });
       const id = ++n;

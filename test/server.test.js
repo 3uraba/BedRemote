@@ -51,5 +51,9 @@ test('commands reach the extension and answers come back to the right phone', as
   phone.send(JSON.stringify({ op: 'move', x: 1e9, y: 'x' }));
   assert.deepEqual(await until(() => sent[0]), { op: 'move', x: 2000, y: 0 });
   assert.equal(ext.log.filter(m => m.cmd).length, 1);
+  sent.length = 0;
+  for (const m of [{ op: 'type', back: 2, text: 'h\u00e9\n\u001b!' }, { op: 'type', back: -5, text: '' }, { op: 'key', key: 'Enter' }, { op: 'key', key: 'F4' }, { op: 'key', key: 'constructor' }, { op: 'key', key: 'Up' }]) phone.send(JSON.stringify(m));
+  await until(() => sent.length >= 3);
+  assert.deepEqual(sent, [{ op: 'type', back: 2, text: 'h\u00e9!' }, { op: 'key', vk: 13 }, { op: 'key', vk: 38 }]);
   phone.close(); other.close(); ext.close();
 });

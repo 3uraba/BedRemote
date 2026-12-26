@@ -2,9 +2,9 @@
 
 Control YouTube on your Windows PC from your phone, without getting out of bed. The remote is a web page, so there is no phone app to install, and it uses the YouTube you are already signed in to.
 
-- Search, home, subscriptions and history on the phone. Tap a video and it plays on the PC.
+- Search, home and history on the phone. Tap a video and it plays on the PC.
 - Play, pause, seek, next, volume, captions and fullscreen. Changing video keeps fullscreen.
-- A trackpad for anything else.
+- A trackpad and keyboard for anything else.
 
 ## Set up
 
@@ -31,7 +31,7 @@ To see the code again, open `http://localhost:8787/pair` on the PC.
 
 ## Privacy and security
 
-Anyone with the pairing code can control the PC's mouse and YouTube, so treat it like a password. It is kept in the `BEDREMOTE_TOKEN` user environment variable. The server only answers private and Tailscale addresses. The connection is plain HTTP, so use it on a network you trust. Nothing is sent to any server other than YouTube's.
+Anyone with the pairing code can control the PC's mouse and keyboard, which means they can do anything you could do sitting at it. Treat it like a password. It is kept in the `BEDREMOTE_TOKEN` user environment variable. The server only answers private and Tailscale addresses. The connection is plain HTTP, so someone on the same network could read what you type: only use it on a network you trust, and don't type passwords with it. Nothing is sent to any server other than YouTube's.
 
 ## How it works
 
@@ -39,4 +39,4 @@ The phone page talks to `server.js`, which passes commands to the browser extens
 
 ## Tests
 
-`npm test` runs the quick checks. `node test/phone.mjs` drives the phone page in a hidden browser. `node test/live.mjs` opens a throwaway Brave window and tries everything on real YouTube, with BedRemote itself stopped.
+`npm test` runs the quick checks. `node test/phone.mjs` drives the phone page in a hidden browser. `node test/typing.mjs` types into a small window of its own. `node test/live.mjs` opens a throwaway Brave window and tries everything on real YouTube, with BedRemote itself stopped.

@@ -2,9 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>BedRemote</title>
-<meta name="theme-color" content="#14110f">
+<meta name="theme-color" content="#0e0c0b">
 <meta name="referrer" content="no-referrer">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -22,35 +22,68 @@
   <symbol id="i-vol" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4.500v-15L8 9z" fill="currentColor"/><path d="M16 8.500a5 5 0 0 1 0 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
   <symbol id="i-muted" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4.500v-15L8 9z" fill="currentColor"/><path d="m16 9.500 5 5m0-5-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
   <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-history" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.500-5.800M4 4v4h4M12 8v4.500l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-mouse" viewBox="0 0 24 24"><rect x="6.500" y="3" width="11" height="18" rx="5.500" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7v3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M9 6h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-6-6zM11.500 9.500l5 5m0-5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
 </svg>
 
-<header>
+<header id="top">
   <form id="search" role="search">
     <svg><use href="#i-search"/></svg>
     <input id="q" type="search" placeholder="Search YouTube" enterkeyhint="search" autocomplete="off" aria-label="Search YouTube">
+    <button id="clear" type="button" aria-label="Clear search" hidden><svg><use href="#i-x"/></svg></button>
   </form>
-  <nav aria-label="Lists">
-    <button data-tab="home">Home</button>
-    <button data-tab="subs">Subs</button>
-    <button data-tab="history">History</button>
-    <button data-tab="pad">Trackpad</button>
-  </nav>
 </header>
 
-<main>
+<main id="scroll">
   <p id="note" role="status" hidden></p>
   <div id="list"></div>
-  <div id="pad" hidden>
-    <div id="surface" aria-label="Trackpad"><p>Slide to move, tap to click<br>Two fingers to scroll or right-click</p></div>
-  </div>
 </main>
 
-<section id="dock" aria-label="Now playing">
-  <div class="now"><strong id="title">Nothing playing</strong><span id="channel"></span></div>
+<section id="mouse" aria-label="Mouse and keyboard" hidden>
+  <input id="type" type="text" placeholder="Type on the PC" enterkeyhint="enter" autocomplete="off" autocapitalize="off" aria-label="Type on the PC">
+  <div id="keys">
+    <button data-key="Escape">Esc</button>
+    <button data-key="Tab">Tab</button>
+    <button data-key="Backspace" aria-label="Backspace"><svg><use href="#i-back"/></svg></button>
+    <button data-key="Enter">Enter</button>
+    <button class="big" data-key="Left" aria-label="Left">←</button>
+    <button class="big" data-key="Up" aria-label="Up">↑</button>
+    <button class="big" data-key="Down" aria-label="Down">↓</button>
+    <button class="big" data-key="Right" aria-label="Right">→</button>
+  </div>
+  <div id="surface" aria-label="Trackpad"><p>Slide to move, tap to click<br>Two fingers to scroll or right-click</p></div>
+</section>
+
+<footer id="bottom">
+  <div id="mini" hidden>
+    <button id="open" aria-label="Open the player">
+      <img id="miniArt" alt=""><span><b id="miniTitle"></b><small id="miniChannel"></small></span>
+    </button>
+    <button id="miniPlay" data-cmd="toggle" aria-label="Play or pause"><svg><use href="#i-play"/></svg></button>
+    <i id="miniBar"></i>
+  </div>
+  <nav aria-label="Screens">
+    <button data-tab="home"><svg><use href="#i-home"/></svg>Home</button>
+    <button data-tab="history"><svg><use href="#i-history"/></svg>History</button>
+    <button data-tab="mouse"><svg><use href="#i-mouse"/></svg>Mouse</button>
+  </nav>
+</footer>
+
+<section id="player" aria-label="Player" inert>
+  <img id="glow" alt="">
+  <div id="grab">
+    <button id="close" aria-label="Close the player"><svg><use href="#i-down"/></svg></button>
+    <img id="art" alt="">
+    <h1 id="title"></h1>
+    <p id="channel"></p>
+  </div>
   <div class="seek">
-    <output id="time">0:00</output>
     <input id="seek" type="range" min="0" max="1" step="1" value="0" aria-label="Position">
-    <output id="length">0:00</output>
+    <output id="time">0:00</output><output id="length">0:00</output>
   </div>
   <div class="transport">
     <button data-cmd="prev" aria-label="Previous or restart"><svg class="flip"><use href="#i-next"/></svg></button>
@@ -59,11 +92,13 @@
     <button data-skip="10" aria-label="Forward 10 seconds">+10</button>
     <button data-cmd="next" aria-label="Next video"><svg><use href="#i-next"/></svg></button>
   </div>
-  <div class="extras">
+  <div class="volume">
     <button id="mute" data-cmd="mute" aria-label="Mute"><svg><use href="#i-vol"/></svg></button>
     <input id="volume" type="range" min="0" max="100" value="100" aria-label="Volume">
-    <button id="cc" data-cmd="captions" aria-label="Captions">CC</button>
-    <button id="full" data-cmd="fullscreen" aria-label="Fullscreen"><svg><use href="#i-full"/></svg></button>
+  </div>
+  <div class="extras">
+    <button id="full" data-cmd="fullscreen"><svg><use href="#i-full"/></svg>Fullscreen</button>
+    <button id="cc" data-cmd="captions"><b>CC</b>Captions</button>
   </div>
 </section>
 <div id="toast" role="alert"></div>

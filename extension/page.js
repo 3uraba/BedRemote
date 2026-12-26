@@ -51,7 +51,7 @@
     return JSON.parse(html.slice(start, html.indexOf(';</script>', start)));
   }
 
-  const PATHS = { home: '/', subs: '/feed/subscriptions', history: '/feed/history' };
+  const PATHS = { home: '/', history: '/feed/history' };
   async function auth() {
     const cookies = Object.fromEntries(document.cookie.split('; ').map(c => { const i = c.indexOf('='); return [c.slice(0, i), c.slice(i + 1)]; }));
     const sid = cookies.SAPISID || cookies['__Secure-3PAPISID'];

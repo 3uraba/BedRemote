@@ -1,4 +1,4 @@
-# Reads one JSON command per line on stdin: move, click, scroll, focus, activate.
+# Reads one JSON command per line on stdin: move, click, scroll, type, key, focus, activate.
 $ErrorActionPreference = 'Stop'
 [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
 Add-Type @'
@@ -19,6 +19,25 @@ public static class N {
   public static void Click(bool right) { uint d = right ? 8u : 2u; mouse_event(d,0,0,0,UIntPtr.Zero); mouse_event(d*2,0,0,0,UIntPtr.Zero); }
   public static void Scroll(int d) { mouse_event(0x800, 0, 0, d, UIntPtr.Zero); }
   static void Key(byte k) { keybd_event(k,0x76,0,UIntPtr.Zero); keybd_event(k,0x76,2,UIntPtr.Zero); } // 0x76 = F24 scan code
+  [StructLayout(LayoutKind.Sequential)] struct KEY { public ushort vk, scan; public uint flags, time; public IntPtr extra; }
+  [StructLayout(LayoutKind.Sequential)] struct MOUSE { public int x, y; public uint data, flags, time; public IntPtr extra; }
+  [StructLayout(LayoutKind.Explicit)] struct UNION { [FieldOffset(0)] public MOUSE mouse; [FieldOffset(0)] public KEY key; }
+  [StructLayout(LayoutKind.Sequential)] struct INPUT { public uint type; public UNION u; }
+  [DllImport("user32.dll", SetLastError=true)] static extern uint SendInput(uint n, INPUT[] i, int size);
+  static INPUT Make(ushort vk, ushort scan, uint flags) { var i = new INPUT(); i.type = 1; i.u.key.vk = vk; i.u.key.scan = scan; i.u.key.flags = flags; return i; }
+  static void Send(INPUT[] a) { if (a.Length > 0) SendInput((uint)a.Length, a, Marshal.SizeOf(typeof(INPUT))); }
+  public static void Press(int vk, int times) {
+    uint ext = vk >= 0x25 && vk <= 0x28 ? 1u : 0u;   // arrow keys are "extended" keys
+    var a = new INPUT[times * 2];
+    for (int i = 0; i < times; i++) { a[i*2] = Make((ushort)vk, 0, ext); a[i*2+1] = Make((ushort)vk, 0, ext | 2); }
+    Send(a);
+  }
+  // Sends characters, not keys, so any language or emoji works whatever the PC's keyboard layout.
+  public static void Type(string s) {
+    var a = new INPUT[s.Length * 2];
+    for (int i = 0; i < s.Length; i++) { a[i*2] = Make(0, s[i], 4); a[i*2+1] = Make(0, s[i], 6); }
+    Send(a);
+  }
   public static bool Focus(string title) {
     IntPtr found = IntPtr.Zero;
     EnumWindows((h, l) => {
@@ -48,6 +67,8 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       'move'     { [N]::Move($m.x, $m.y) }
       'click'    { [N]::Click([bool]$m.right) }
       'scroll'   { [N]::Scroll($m.d) }
+      'type'     { if ($m.back) { [N]::Press(8, [int]$m.back) }; if ($m.text) { [N]::Type([string]$m.text) } }
+      'key'      { [N]::Press([int]$m.vk, 1) }
       'focus'    { $ok = [N]::Focus($m.title) }
       'activate' { $ok = [N]::Activate($m.title) }
     }

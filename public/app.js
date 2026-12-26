@@ -24,8 +24,8 @@ function connect() {
     const m = JSON.parse(e.data);
     if ('ext' in m) {
       const was = ext; ext = m.ext;
-      if (!ext) { status = null; draw(); if (tab !== 'pad' && !$('list').children.length) note('Open Brave on the PC to start.'); }
-      else if (!was && tab !== 'pad' && !$('list').children.length) load();
+      if (!ext) { if (was) toast('Brave was closed on the PC'); status = null; draw(); if (tab !== 'mouse' && !$('list').children.length) note('Open Brave on the PC to start.'); }
+      else if (!was && tab !== 'mouse' && !$('list').children.length) load();
     }
     if ('status' in m) { status = m.status; draw(); }
     if (m.id) { const w = waiting.get(m.id); waiting.delete(m.id); if (w) m.error ? w.rej(new Error(m.error)) : w.res(m.result); }
@@ -43,39 +43,80 @@ document.addEventListener('visibilitychange', () => document.visibilityState ===
 const clock = s => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, r = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${r}` : `${m}:${r}`; };
 const fill = el => el.style.setProperty('--fill', (el.max > 0 ? el.value / el.max * 100 : 0) + '%');
 const icon = (el, name) => el.querySelector('use').setAttribute('href', '#i-' + name);
+const picture = (el, id, big) => {
+  if (el.dataset.id === id) return;
+  el.dataset.id = id;
+  const smaller = () => { el.onerror = el.onload = null; el.src = `https://i.ytimg.com/vi/${id}/mqdefault.jpg`; };
+  el.onerror = smaller;
+  el.onload = () => { if (el.naturalWidth <= 120) smaller(); }; // YouTube's grey "missing" picture
+  el.src = `https://i.ytimg.com/vi/${id}/${big ? 'hq720' : 'mqdefault'}.jpg`;
+};
 function draw() {
   const s = status?.videoId ? status : null;
-  $('dock').classList.toggle('idle', !s);
-  $('title').textContent = s ? s.title : ext === null ? 'Connecting…' : ext ? 'Nothing playing' : 'Brave is not connected';
-  $('channel').textContent = s?.channel || (ext ? 'Pick a video above' : '');
-  icon($('play'), s && !s.paused ? 'pause' : 'play');
-  icon($('mute'), s?.muted ? 'muted' : 'vol');
-  $('cc').classList.toggle('on', !!s?.captions);
-  $('full').classList.toggle('on', !!s?.fullscreen);
-  if (!holding.seek) { $('seek').max = Math.floor(s?.duration || 1); $('seek').value = s?.time || 0; $('time').textContent = clock(s?.time || 0); fill($('seek')); }
-  $('length').textContent = s?.live ? 'LIVE' : clock(s?.duration || 0);
-  if (!holding.volume) { $('volume').value = s ? s.muted ? 0 : s.volume : 100; fill($('volume')); }
-  document.querySelectorAll('.item').forEach(i => i.classList.toggle('on', i.dataset.id === s?.videoId));
+  $('mini').hidden = !s;
+  document.querySelectorAll('.card').forEach(i => i.classList.toggle('on', i.dataset.id === s?.videoId));
+  if (!s) return closePlayer();
+  $('title').textContent = $('miniTitle').textContent = s.title;
+  $('channel').textContent = $('miniChannel').textContent = s.channel;
+  picture($('art'), s.videoId, true); picture($('glow'), s.videoId); picture($('miniArt'), s.videoId);
+  for (const id of ['play', 'miniPlay']) icon($(id), s.paused ? 'play' : 'pause');
+  icon($('mute'), s.muted ? 'muted' : 'vol');
+  $('cc').classList.toggle('on', s.captions); $('full').classList.toggle('on', s.fullscreen);
+  $('miniBar').style.width = (s.duration ? s.time / s.duration * 100 : 0) + '%';
+  if (!holding.seek) { $('seek').max = Math.floor(s.duration || 1); $('seek').value = s.time; $('time').textContent = clock(s.time); fill($('seek')); }
+  $('length').textContent = s.live ? 'LIVE' : clock(s.duration);
+  if (!holding.volume) { $('volume').value = s.muted ? 0 : s.volume; fill($('volume')); }
 }
 
-function row(v) {
+// The player opens over everything. It gets a history entry so the phone's back gesture closes it.
+const isOpen = () => $('player').classList.contains('open');
+function openPlayer() {
+  if (isOpen()) return;
+  $('player').classList.add('open'); $('player').inert = false;
+  history.pushState({ player: 1 }, '');
+}
+function closePlayer(viaBack) {
+  if (!isOpen()) return;
+  $('player').classList.remove('open'); $('player').inert = true; $('player').style.transform = '';
+  if (viaBack !== true) history.back();
+}
+addEventListener('popstate', () => closePlayer(true));
+$('open').onclick = openPlayer;
+$('close').onclick = closePlayer;
+let pull = null;
+$('grab').onpointerdown = e => { if (!e.target.closest('button')) { pull = e.clientY; $('grab').setPointerCapture(e.pointerId); $('player').style.transition = 'none'; } };
+$('grab').onpointermove = e => { if (pull !== null) $('player').style.transform = `translateY(${Math.max(0, e.clientY - pull)}px)`; };
+$('grab').onpointerup = $('grab').onpointercancel = e => {
+  if (pull === null) return;
+  const far = e.type === 'pointerup' && e.clientY - pull > 90;
+  pull = null; $('player').style.transition = ''; $('player').style.transform = '';
+  if (far) closePlayer();
+};
+
+function card(v) {
   const el = (t, props, ...kids) => { const n = Object.assign(document.createElement(t), props); n.append(...kids); return n; };
-  const thumb = el('span', { className: 'thumb' }, el('img', { src: `https://i.ytimg.com/vi/${v.videoId}/mqdefault.jpg`, loading: 'lazy', alt: '' }));
+  const thumb = el('span', { className: 'thumb' });
+  const img = el('img', { loading: 'lazy', alt: '' }); picture(img, v.videoId, true); thumb.append(img);
   if (v.length) thumb.append(el('span', { textContent: v.length }));
-  const b = el('button', { className: 'item' }, thumb, el('span', {}, el('b', { textContent: v.title }), el('small', { textContent: v.channel }), el('small', { textContent: v.info })));
+  const b = el('button', { className: 'card' }, thumb, el('b', { textContent: v.title }), el('small', { textContent: [v.channel, v.info].filter(Boolean).join(' · ') }));
   b.dataset.id = v.videoId;
-  b.onclick = async () => { b.classList.add('busy'); await act('play', { videoId: v.videoId }); b.classList.remove('busy'); };
+  b.onclick = async () => {
+    if (b.classList.contains('busy')) return;
+    b.classList.add('busy'); navigator.vibrate?.(8);
+    try { await ask('play', { videoId: v.videoId }); if (status?.videoId) openPlayer(); } catch (e) { toast(e.message); }
+    b.classList.remove('busy');
+  };
   return b;
 }
 async function load(more) {
   const mine = more ? view : ++view, kind = tab;
-  if (!more) { $('list').replaceChildren(); next = null; note('Loading…'); $('note').parentNode.scrollTop = 0; }
+  if (!more) { $('list').replaceChildren(); next = null; note('Loading…'); $('scroll').scrollTop = 0; }
   try {
     const r = await ask(more ? 'more' : 'list', more ? { kind, next } : { kind, q: query });
     if (mine !== view) return;
     $('more')?.remove(); next = r.next;
-    const have = new Set([...document.querySelectorAll('.item')].map(i => i.dataset.id));
-    $('list').append(...r.items.filter(v => !have.has(v.videoId)).map(row));
+    const have = new Set([...document.querySelectorAll('.card')].map(i => i.dataset.id));
+    $('list').append(...r.items.filter(v => !have.has(v.videoId)).map(card));
     if (next && r.items.length) {
       const b = Object.assign(document.createElement('button'), { id: 'more', textContent: 'Show more' });
       b.onclick = () => { b.textContent = 'Loading…'; b.disabled = true; load(true); };
@@ -91,11 +132,42 @@ async function load(more) {
 function go(name) {
   tab = name;
   document.querySelectorAll('nav button').forEach(b => b.dataset.tab === name ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
-  $('pad').hidden = name !== 'pad'; $('list').hidden = name === 'pad';
-  if (name === 'pad') { view++; $('list').replaceChildren(); note(''); } else load();
+  const mouse = name === 'mouse';
+  $('mouse').hidden = !mouse; $('scroll').hidden = $('top').hidden = mouse;
+  if (name !== 'search') { $('q').value = ''; $('clear').hidden = true; }
+  if (mouse) { view++; $('list').replaceChildren(); note(''); } else load();
 }
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => go(b.dataset.tab));
+$('q').oninput = () => { $('clear').hidden = !$('q').value; };
+$('clear').onclick = () => { $('q').value = ''; $('clear').hidden = true; $('q').focus(); };
 $('search').onsubmit = e => { e.preventDefault(); query = $('q').value.trim(); if (query) { $('q').blur(); go('search'); } };
+
+// Keyboard: compare the box with what the PC already has and send only the difference.
+// That copes with autocorrect, swiping and voice typing, which replace whole words.
+let typed = [];
+const press = key => raw({ op: 'key', key }) || toast('Not connected to the PC');
+function sync() {
+  const now = Array.from($('type').value);
+  let same = 0; while (same < now.length && now[same] === typed[same]) same++;
+  if (raw({ op: 'type', back: typed.length - same, text: now.slice(same).join('') })) typed = now;
+  else toast('Not connected to the PC');
+}
+const fresh = () => { typed = []; $('type').value = ''; };
+$('type').oninput = sync;
+$('type').onkeydown = e => {
+  if (e.key === 'Enter') { e.preventDefault(); press('Enter'); fresh(); }
+  else if (e.key === 'Backspace' && !$('type').value) press('Backspace');
+};
+$('type').onfocus = () => document.body.classList.add('typing');
+$('type').onblur = () => { document.body.classList.remove('typing'); fresh(); };
+document.querySelectorAll('[data-key]').forEach(b => {
+  b.onpointerdown = e => e.preventDefault(); // keeps the phone's keyboard open
+  b.onclick = () => {
+    navigator.vibrate?.(8);
+    if (b.dataset.key === 'Backspace' && $('type').value) { $('type').value = Array.from($('type').value).slice(0, -1).join(''); return sync(); }
+    press(b.dataset.key); fresh();
+  };
+});
 
 document.querySelectorAll('[data-cmd]').forEach(b => b.onclick = () => act(b.dataset.cmd));
 document.querySelectorAll('[data-skip]').forEach(b => b.onclick = () => act('skip', { by: Number(b.dataset.skip) }));
