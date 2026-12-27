@@ -181,3 +181,11 @@ test('the live screen stops when nobody touches the phone', async t => {
   w.send(JSON.stringify({ op: 'screen', x: 0, y: 0, w: 1, px: 800 })); const keep = setInterval(() => w.send('{"op":"screen","next":true}'), 20);
   await until(() => w.log.some(m => m.screenOff === 'idle')); await new Promise(r => setTimeout(r, 80)); clearInterval(keep); assert.deepEqual(h.live, ['on', 'off']);
 });
+test('a malformed message from a phone is ignored, not fatal', async () => {
+  const phone = await open(`/r/${token}/ws`), odd = { toString: 1, valueOf: 1 };
+  for (const m of [{ op: 'move', x: odd }, { op: 'type', text: odd }, { op: 'screen', x: odd }, { id: 7, cmd: 'volume', args: { to: odd } }]) phone.send(JSON.stringify(m));
+  sent.length = 0;
+  phone.send(JSON.stringify({ op: 'click' }));
+  await until(() => sent.some(m => m.op === 'click'));
+  phone.close();
+});

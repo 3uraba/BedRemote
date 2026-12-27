@@ -329,8 +329,7 @@ export function createServer({ token, native = startNative(), screen = startScre
     const num = (v, max) => Math.max(-max, Math.min(max, Math.round(Number(v) || 0)));
     let held = false;
     const hold = down => { if (held !== down) { held = down; native.send({ op: down ? 'down' : 'up' }); } };
-    ws.on('message', d => {
-      const m = parse(d);
+    const handle = m => {
       if (m.op === 'down' || m.op === 'up') return hold(m.op === 'down');
       if (!m.next) touched = Date.now();
       if (m.op === 'screen') return watch(m);
@@ -351,7 +350,9 @@ export function createServer({ token, native = startNative(), screen = startScre
       if (!PHONE_CMDS.has(m.cmd)) return;
       if (m.cmd === 'volume' && bed?.base != null) bed.base = num(m.args?.to, 100);
       call(m.cmd, m.args ?? {}).then(r => send(ws, { id: m.id, result: r.result, error: r.error }));
-    });
+    };
+    // A value that isn't what it should be can throw. One bad message must not stop the server.
+    ws.on('message', d => { try { handle(parse(d)); } catch (e) { console.error('phone:', e.message); } });
     ws.on('close', () => { stopLive(); hold(false); /* never leave the button stuck down */ phones.delete(ws); watchers(); });
   }
 

@@ -30,7 +30,15 @@ if (-not $Remove) {
   $other = Get-PortOwner | Select-Object -First 1
   if ($other) { Fail "BedRemote needs port 8787, but $($other.Name) (process $($other.ProcessId)) is using it. Close that program, then run setup.cmd again." }
 }
-if ($NewCode -or $Remove) { $list = Join-Path $PSScriptRoot 'devices.json'; if (Test-Path $list) { Remove-Item $list } }
+$list = Join-Path $PSScriptRoot 'devices.json'
+if ($NewCode -and (Test-Path $list)) {
+  # Unpair every phone, but keep the safety settings chosen on the pairing page.
+  $saved = Get-Content $list -Raw | ConvertFrom-Json
+  $saved | Add-Member -Force -NotePropertyName devices -NotePropertyValue @()
+  $saved | Add-Member -Force -NotePropertyName shared -NotePropertyValue $false
+  [IO.File]::WriteAllText($list, (ConvertTo-Json $saved))
+}
+if ($Remove -and (Test-Path $list)) { Remove-Item $list }
 if ($Remove) {
   if (Test-Path $link) { Remove-Item $link }
   [Environment]::SetEnvironmentVariable('BEDREMOTE_TOKEN', $null, 'User')
