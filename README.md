@@ -2,6 +2,12 @@
 
 **Run your PC from bed: a proper YouTube remote, plus a real mouse and keyboard for every other app.**
 
+<!-- Add the recordings to docs/media, then delete this line and the closing one.
+![BedRemote controlling YouTube on a PC from a phone](docs/media/demo.gif)
+
+<img src="docs/media/search.png" width="240" alt="Searching YouTube on the phone"> <img src="docs/media/player.png" width="240" alt="The player on the phone"> <img src="docs/media/mouse.png" width="240" alt="The trackpad and keyboard on the phone">
+-->
+
 Pick a video on your phone and it plays on your Windows PC, in the browser you're already signed in to. For anything else, switch to the Mouse tab: click away a pop-up, open another app, or type a message to an AI assistant. You don't have to get up.
 
 - **No phone app and no account.** The remote is a web page, for iPhone or Android.
@@ -14,7 +20,7 @@ Pick a video on your phone and it plays on your Windows PC, in the browser you'r
 
 ## How it compares
 
-Checked on 26 December 2026 from each project's own page, and from the source code of CouchTube and YT Remote.
+Checked on 27 December 2026 from each project's own page, and from the source code of CouchTube and YT Remote. "Not listed" means the page doesn't say. † means I couldn't confirm it in those words.
 
 | | BedRemote | [CouchTube](https://github.com/moumbou/couchtube) | [YT Remote](https://github.com/YelloMush/yt-remote) | [Unified Remote](https://www.unifiedremote.com/features) |
 |---|---|---|---|---|
@@ -23,30 +29,35 @@ Checked on 26 December 2026 from each project's own page, and from the source co
 | Watch history | Yes | No | No | Not listed |
 | Real mouse and keyboard, in any app | Yes | No | No, its touchpad is for YouTube gestures | Yes |
 | Sleep timer | Pause, screen off or PC sleep | Pause | Pause, screen off or PC sleep | Not listed |
-| Phone to PC | Direct | Through its relay, or run your own | Direct | Direct |
+| Phone to PC | Direct | Through its relay, or run your own | Direct | Direct† |
 | Install | Script and unpacked extension | One click | Script and unpacked extension | Installer and app |
 
-**Pick something else if** you want a one-click install, a Mac or Linux PC, or a Skip ad button (CouchTube), or lock-screen controls and a video queue on Android (YT Remote).
+**Pick something else if** you want a one-click install, a Mac or Linux PC, or a Skip ad button (CouchTube), or a video queue, and lock-screen controls on Android (YT Remote).
 
 ## Set up
 
-You need Windows 10 or 11, [Node.js](https://nodejs.org) 20 or newer, and Brave, Chrome or Edge. It has been tested with Brave.
+You need Windows 10 or 11, [Node.js](https://nodejs.org) 20 or newer, and Brave, Chrome or Edge. It has been tested with Brave. Setup needs the internet once, to fetch two small packages.
 
-1. Download this project, unzip it somewhere permanent and double-click **`setup.cmd`**. If Windows asks about the firewall, allow **private networks**.
-2. In the browser, open `brave://extensions` (or `chrome://extensions`), turn on **Developer mode**, choose **Load unpacked** and pick the `extension` folder.
-3. Scan the code on the page that opened, with the phone on the same Wi-Fi. Then use the phone browser's menu to add the page to your home screen.
+1. Install Node.js, if you don't have it.
+2. Download the zip from the [latest release](https://github.com/3uraba/BedRemote/releases/latest). Right-click it, choose **Extract All**, and pick a folder you'll keep: BedRemote runs from there.
+3. Double-click **`setup.cmd`** in the `BedRemote` folder. If Windows warns that the file came from the internet, choose to run it (**More info**, then **Run anyway**). If it asks about the firewall, allow **private networks**.
+4. In the browser, open `brave://extensions`, `chrome://extensions` or `edge://extensions`. Turn on **Developer mode**, choose **Load unpacked** and pick the `extension` folder inside the `BedRemote` folder.
+5. Scan the code on the pairing page that setup opened, with the phone on the same Wi-Fi. Then add the page to your home screen: **Share**, then **Add to Home Screen** on an iPhone, or the browser's menu on Android.
 
 To see the code again, open `http://localhost:8787/pair` on the PC.
+
+**If the phone can't open the page:** check it is on the same Wi-Fi, not a guest network. In Windows settings, the PC's network should be set to **Private**, and the firewall should allow Node.js on private networks.
 
 ## Good to know
 
 - The PC has to be awake, and the remote can't wake it. If you choose "PC sleeps", you'll have to get up to start it again. "Screen off" comes back when you move the mouse from the phone.
 - Windows doesn't let BedRemote control apps running as administrator, permission prompts or the lock screen.
-- After updating, run `setup.cmd` again and press the reload arrow on BedRemote in `brave://extensions`.
+- **Updating:** extract the new zip over the old folder, so your paired phones are kept. Run `setup.cmd` again and press the reload arrow on BedRemote on the browser's extensions page.
 - If the phone can't find the PC any more, the router may have given the PC a new address. Scan the code again, or reserve the address in the router.
 - **Away from home:** install [Tailscale](https://tailscale.com) on the PC and the phone, sign in to the same account on both, then scan the Tailscale code on the pairing page. That link is encrypted and works from any network.
 - **Live screen:** tap the screen icon on the Mouse screen, on a phone paired with the Tailscale code. It shows the main screen only, and goes blank for the lock screen and permission prompts.
-- `setup.cmd -NewCode` unpairs every phone. `setup.cmd -Remove` undoes the setup.
+- To run the next two, open the `BedRemote` folder, type `cmd` in the address bar and press Enter. `setup.cmd -NewCode` unpairs every phone. `setup.cmd -Remove` undoes the setup; then remove the extension in the browser and delete the folder.
+- Found a security problem? See [SECURITY.md](SECURITY.md).
 
 ## Privacy and security
 
