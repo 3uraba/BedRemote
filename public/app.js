@@ -29,7 +29,7 @@ function connect() {
     if (m.screenStopped && streaming) { streaming = false; setTimeout(drawWatch, 2000); }
     if ('ext' in m) {
       const was = ext; ext = m.ext;
-      if (!ext) { if (was) toast('Brave was closed on the PC'); status = null; draw(); if (tab !== 'mouse' && !$('list').children.length) note('Open Brave on the PC to start.'); }
+      if (!ext) { if (was) toast('The browser was closed on the PC'); status = null; draw(); if (tab !== 'mouse' && !$('list').children.length) note('Open the browser on the PC to start.'); }
       else if (!was && tab !== 'mouse' && !$('list').children.length) load();
     }
     if ('sleep' in m) { bed = m.sleep && { ...m.sleep, at: Date.now() + m.sleep.left }; drawBed(); }
@@ -134,7 +134,7 @@ async function load(more) {
       b.onclick = () => { b.textContent = 'Loading…'; b.disabled = true; load(true); };
       $('list').append(b);
     }
-    note($('list').children.length ? '' : kind === 'search' ? 'No videos found. Try other words.' : r.loggedIn ? 'Nothing here yet.' : 'Sign in to YouTube in Brave on the PC to see this list. Search works without it.');
+    note($('list').children.length ? '' : kind === 'search' ? 'No videos found. Try other words.' : r.loggedIn ? 'Nothing here yet.' : 'Sign in to YouTube in the browser on the PC to see this list. Search works without it.');
     draw();
   } catch (e) {
     if (mine !== view) return;

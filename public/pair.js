@@ -5,6 +5,8 @@ let phones = null;
 function draw(s) {
   if (phones !== null && s.devices.length > phones) return location.reload(); // that code is used up
   phones = s.devices.length;
+  $('ext').textContent = s.ext ? 'Browser extension connected' : 'Browser extension not connected yet';
+  $('ext').className = s.ext ? 'ok' : 'no';
   $('screen').checked = s.screen; $('tailscaleOnly').checked = s.tailscaleOnly;
   const rows = s.devices.map(d => {
     const row = document.createElement('div'), name = document.createElement('span'), when = document.createElement('small'), b = document.createElement('button');

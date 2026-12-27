@@ -11,7 +11,7 @@ import QRCode from 'qrcode';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const EXT_ORIGIN = 'chrome-extension://' + fs.readFileSync(path.join(here, 'extension-id.txt'), 'utf8').trim();
 const PHONE_CMDS = new Set(['list', 'more', 'play', 'toggle', 'seek', 'skip', 'next', 'prev', 'volume', 'mute', 'captions', 'fullscreen', 'speed']);
-const NO_BROWSER = 'Brave is not connected. Is it open on the PC?';
+const NO_BROWSER = 'The browser is not connected. Is it open on the PC?';
 
 const KEYS = { Enter: 13, Backspace: 8, Tab: 9, Escape: 27, Left: 37, Up: 38, Right: 39, Down: 40 };
 const COMBOS = { Copy: 67, Paste: 86, Undo: 90 }; // pressed with Ctrl
@@ -147,7 +147,7 @@ export function createServer({ token, native = startNative(), screen = startScre
     return `/r/${d.id}.${keyFor(d.id)}/`;
   }
   const online = id => [...phones].some(p => p.phone.id === id);
-  const adminState = () => ({ screen: state.screen, tailscaleOnly: state.tailscaleOnly,
+  const adminState = () => ({ ext: !!ext, screen: state.screen, tailscaleOnly: state.tailscaleOnly,
     devices: [...state.devices.map(d => ({ id: d.id, name: d.name, seen: d.seen, online: online(d.id) })), ...(state.shared ? [{ id: 'shared', name: 'Old shared link', seen: 0, online: online('shared') }] : [])] });
   function admin(action, b) {
     if (action === 'remove') drop(b.all === true ? () => true : d => d.id === b.id);
@@ -252,7 +252,7 @@ export function createServer({ token, native = startNative(), screen = startScre
         }));
         const html = fs.readFileSync(path.join(here, 'public/pair.html'), 'utf8')
           .replace('{{CODES}}', pictures.join('') || '<p>No Wi-Fi or Tailscale address found. Connect the PC and refresh.</p>')
-          .replace('{{EXT}}', ext ? 'Brave extension connected' : 'Brave extension not connected yet').replace('{{OK}}', ext ? 'ok' : 'no');
+          .replace('{{EXT}}', ext ? 'Browser extension connected' : 'Browser extension not connected yet').replace('{{OK}}', ext ? 'ok' : 'no');
         return end(200, html, types['.html']);
       }
       const m = url.pathname.match(/^\/r\/([^/]+)\/([\w.-]*)$/);
@@ -362,6 +362,6 @@ export function createServer({ token, native = startNative(), screen = startScre
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.BEDREMOTE_PORT) || 8787;
   const s = createServer({ token: process.env.BEDREMOTE_TOKEN, port });
-  s.on('error', e => { console.error(e.code === 'EADDRINUSE' ? 'BedRemote is already running.' : e); process.exit(1); });
+  s.on('error', e => { console.error(e.code === 'EADDRINUSE' ? `Port ${port} is already in use. BedRemote may already be running, or another program has it.` : e); process.exit(1); });
   s.listen(port, '0.0.0.0', () => console.log(`BedRemote is running. Pair a phone at http://localhost:${port}/pair`));
 }

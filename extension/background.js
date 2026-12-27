@@ -90,7 +90,7 @@ async function withKey(id, action) {
     if (await native('activate', (await toFront(id)).title)) { front = true; if (await page(id, 'armed')) return true; }
     else await sleep(400);
   }
-  if (!front) throw new Error('Could not bring Brave to the front');
+  if (!front) throw new Error('Could not bring the browser to the front');
   return false;
 }
 
