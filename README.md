@@ -1,3 +1,5 @@
+<img src="public/icon.svg" width="96" alt="BedRemote logo: a play button lying in a bed">
+
 # BedRemote
 
 **Run your PC from bed: a proper YouTube remote, plus a real mouse and keyboard for every other app.**

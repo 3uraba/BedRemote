@@ -44,6 +44,14 @@ test('pages need the token, and files stay inside public', async () => {
   assert.equal((await get(`/r/${token}/`)).code, 200);
   for (const p of ['/r/wrong/', `/r/${token}/../server.js`, `/r/${token}/%2e%2e%2fserver.js`, `/r/${token}/pair.html`, `/r/${token}/..`]) assert.equal((await get(p)).code, 404, p);
 });
+test('every icon the page and the manifest name is served, and the extension has its own', async () => {
+  const page = (await get(`/r/${token}/`)).body, manifest = JSON.parse((await get(`/r/${token}/app.webmanifest`)).body);
+  const names = [...page.matchAll(/<link rel="(?:icon|apple-touch-icon)" href="([^"]+)"/g)].map(m => m[1]).concat(manifest.icons.map(i => i.src));
+  assert.equal(names.length, 5);
+  for (const n of names) assert.equal((await get(`/r/${token}/${n}`)).code, 200, n);
+  const ext = new URL('../extension/', import.meta.url), { icons } = JSON.parse(fs.readFileSync(new URL('manifest.json', ext), 'utf8'));
+  for (const [size, f] of Object.entries(icons)) assert.equal(fs.readFileSync(new URL(f, ext)).readUInt32BE(16), +size, f); // a PNG's width
+});
 test('the pairing page refuses other host names', async () => {
   assert.equal((await get('/pair')).code, 200);
   const bad = await get('/pair', { Host: 'evil.example:8787' });

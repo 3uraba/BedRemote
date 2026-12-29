@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- New logo: a play button lying in a bed, on the phone's home screen, the browser tab, the extension and the README.
+
 ## 1.1.0
 
 The first release.
